@@ -9,14 +9,16 @@ import (
 	"os/user"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/creack/pty"
 )
 
 type unixConsole struct {
-	f    *os.File
-	cmd  *exec.Cmd
-	once sync.Once
+	f        *os.File
+	cmd      *exec.Cmd
+	once     sync.Once
+	waitDone chan struct{}
 }
 
 func start(_ context.Context, shell string, env []string, cols, rows uint16) (Console, error) {
@@ -26,7 +28,16 @@ func start(_ context.Context, shell string, env []string, cols, rows uint16) (Co
 	if err != nil {
 		return nil, err
 	}
-	return &unixConsole{f: f, cmd: cmd}, nil
+	c := &unixConsole{f: f, cmd: cmd, waitDone: make(chan struct{})}
+	// pty.StartWithSize only calls cmd.Start() (creack/pty StartWithAttrs).
+	// Without a matching Wait the shell stays a zombie once it exits, and the
+	// panel process is long-lived, so terminal sessions leak [bash] <defunct>
+	// forever. Reap it exactly once in a goroutine; Close waits for that.
+	go func() {
+		_ = cmd.Wait()
+		close(c.waitDone)
+	}()
+	return c, nil
 }
 
 func (c *unixConsole) Read(p []byte) (int, error)  { return c.f.Read(p) }
@@ -43,6 +54,13 @@ func (c *unixConsole) Close() error {
 			_ = c.cmd.Process.Kill()
 		}
 	})
+	// Kill only sends SIGKILL; the reap happens in the goroutine above. Wait for
+	// it so Close returning means "no zombie left", with a bound so a wedged
+	// child can never block the WebSocket shutdown path indefinitely.
+	select {
+	case <-c.waitDone:
+	case <-time.After(5 * time.Second):
+	}
 	return nil
 }
 
