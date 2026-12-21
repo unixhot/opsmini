@@ -527,11 +527,18 @@ func New(cfg *config.Config, db *gorm.DB, metrics *service.MetricCollector, vers
 	// 与面板 MCP Server 共用同一套开关与令牌（mcp_server_enabled / mcp_server_token），
 	// 高危工具仍按 mcp_server_allow_high_risk（默认关）不暴露；令牌只在本进程内存里
 	// 注入给本机 /mcp，网格调用方看不到。发布失败不影响 A2A，原因进 mesh.MCPError。
-	meshRT.SetMCP(mesh.MCPPublisher{
-		TargetURL: mesh.LocalPanelMCPURL(cfg.Server.Host, cfg.Server.Port),
-		Token:     agentBundle.mcpServer.Token,
-		Enabled:   agentBundle.mcpServer.Allowed,
-	})
+	//
+	// 面板里切换 MCP 开关 / 重置令牌后通过 SetMCPChangeHook 立即按新配置重发布，
+	// 不需要重连「接入 OpsAnt」或重启面板。
+	syncMeshMCP := func() {
+		meshRT.SetMCP(mesh.MCPPublisher{
+			TargetURL: mesh.LocalPanelMCPURL(cfg.Server.Host, cfg.Server.Port),
+			Token:     agentBundle.mcpServer.Token,
+			Enabled:   agentBundle.mcpServer.Allowed,
+		})
+	}
+	agentBundle.handler.SetMCPChangeHook(syncMeshMCP)
+	syncMeshMCP()
 	agentConfigSvc.SetMesh(meshRT)
 	agentConfigSvc.Init()
 

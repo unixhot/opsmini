@@ -235,7 +235,7 @@ func (m *MCPService) HandleStreamPassThroughWithRevocation(s network.Stream, req
 		}
 	}()
 
-	backendTransport, err := m.backendTransport()
+	backendTransport, err := m.backendTransportForCaller(reqCtx)
 	if err != nil {
 		logger.Errorf("[MCPService] %s: %v", m.info.Name, err)
 		return

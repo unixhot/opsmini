@@ -41,7 +41,11 @@ type AgentDeps struct {
 	MCPStatus func() []aiagent.MCPStatus
 	// MCPServerToken returns the token that protects the inbound MCP endpoint (M8-F).
 	MCPServerToken func() string
-	Settings       Settings
+	// OnMCPConfigChanged is called after the inbound MCP endpoint settings are
+	// updated (enabled / rotated token), so the mesh runtime can republish
+	// mcp:// with the new configuration without a reconnect. Optional.
+	OnMCPConfigChanged func()
+	Settings           Settings
 	// DataDir returns the panel data directory (holds the archived reports).
 	DataDir func() string
 	// Memories manages the cross-session memory table. Nil hides the endpoints.
@@ -57,6 +61,12 @@ type AgentHandler struct {
 // NewAgentHandler constructs an AgentHandler.
 func NewAgentHandler(deps AgentDeps) *AgentHandler {
 	return &AgentHandler{deps: deps}
+}
+
+// SetMCPChangeHook registers a callback fired after the inbound MCP endpoint
+// settings change. The mesh runtime uses it to republish mcp:// in place.
+func (h *AgentHandler) SetMCPChangeHook(fn func()) {
+	h.deps.OnMCPConfigChanged = fn
 }
 
 // agentChatReq is the agent chat request body.
@@ -425,6 +435,9 @@ func (h *AgentHandler) UpdateMCPServer(c *gin.Context) {
 	if err := h.deps.Settings.Set(kv); err != nil {
 		response.Error(c, 500, response.CodeInternal, err.Error())
 		return
+	}
+	if h.deps.OnMCPConfigChanged != nil {
+		h.deps.OnMCPConfigChanged()
 	}
 	h.MCPServerInfo(c)
 }

@@ -107,21 +107,41 @@ type Runtime struct {
 	dataDir string
 
 	// mcp describes the panel's MCP endpoint to publish. Zero value = do not
-	// publish mcp:// (A2A only). Set once before Apply via SetMCP.
+	// publish mcp:// (A2A only). Set via SetMCP at any time: before Apply it is
+	// picked up on join, while running it triggers an in-place republication.
 	mcp MCPPublisher
+	// mcpSeq increments on every SetMCP so run() can tell the config changed
+	// while it was joining and republish before going idle.
+	mcpSeq uint64
+	// repubMu serializes in-place MCP republications so two quick SetMCP calls
+	// cannot race the same service name.
+	repubMu sync.Mutex
 
-	mu       sync.Mutex
-	gen      int
-	cancel   context.CancelFunc
-	srv      *meshnet.Server
-	ep       *meshnet.Endpoints
-	mcpEp    *meshnet.MCPEndpoint
-	httpSrv  *http.Server
-	starting bool
-	enr      Enrollment
-	lastErr  string
-	mcpErr   string
+	mu          sync.Mutex
+	gen         int
+	cancel      context.CancelFunc
+	srv         *meshnet.Server
+	ep          *meshnet.Endpoints
+	mcpEp       *meshnet.MCPEndpoint
+	serviceName string
+	httpSrv     *http.Server
+	starting    bool
+	enr         Enrollment
+	lastErr     string
+	mcpErr      string
+	// mcpRetry counts token-unavailable retries for the current member lifetime
+	// (guarded by mu), bounded by mcpMaxTokenRetries.
+	mcpRetry int
 }
+
+// MCP publication waits for a usable bearer token: the panel persists its MCP
+// token lazily, and at startup the settings table can still be locked by seed
+// goroutines, so Token() legitimately returns "" for a moment. Publishing with
+// an empty token would register a service that answers every call with 401.
+const (
+	mcpRetryDelay      = 5 * time.Second
+	mcpMaxTokenRetries = 12
+)
 
 // New creates a Runtime. dataDir is the panel data directory (the state lives
 // in <dataDir>/mesh).
@@ -130,11 +150,112 @@ func New(dataDir string, exec Executor) *Runtime {
 }
 
 // SetMCP configures the MCP endpoint to publish as mcp://<name>-mcp alongside
-// the A2A service. Call before Apply (the mesh lifecycle reads it when joining).
+// the A2A service. Safe to call at any time: while the member is running the
+// MCP publication is refreshed in place, so toggling the panel's MCP server
+// or rotating its token takes effect without rejoining the mesh (A2A stays up).
 func (r *Runtime) SetMCP(p MCPPublisher) {
 	r.mu.Lock()
 	r.mcp = p
+	r.mcpSeq++
+	running := r.srv != nil && r.serviceName != ""
 	r.mu.Unlock()
+	if running {
+		go r.republishMCP()
+	}
+}
+
+// republishMCP closes the current MCP endpoint (if any) and publishes a fresh
+// one from the latest mcp config. Serialized by repubMu; a stopped or
+// restarting member makes it a no-op (run picks the latest config on next join).
+func (r *Runtime) republishMCP() {
+	r.repubMu.Lock()
+	defer r.repubMu.Unlock()
+
+	r.mu.Lock()
+	srv, serviceName, gen := r.srv, r.serviceName, r.gen
+	old := r.mcpEp
+	r.mcpEp = nil
+	r.mcpErr = ""
+	p := r.mcp
+	r.mu.Unlock()
+
+	if old != nil && old.Close != nil {
+		_ = old.Close()
+	}
+	if srv == nil || serviceName == "" {
+		return
+	}
+	name := MCPServiceName(serviceName)
+	if strings.TrimSpace(p.TargetURL) == "" || (p.Enabled != nil && !p.Enabled()) {
+		log.Printf("mesh: 面板 MCP Server 未启用，已停止发布 mcp://%s", name)
+		return
+	}
+	tok := ""
+	if p.Token != nil {
+		tok = p.Token()
+	}
+	if tok == "" {
+		r.mu.Lock()
+		if r.gen == gen && r.srv == srv {
+			r.mcpErr = "MCP Server 令牌暂不可用，稍后重试"
+		}
+		r.mu.Unlock()
+		log.Printf("mesh: MCP Server 令牌暂不可用，跳过发布 mcp://%s（稍后重试）", name)
+		r.scheduleMCPRetry()
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ep, err := srv.ListenMCP(ctx, meshnet.MCPOptions{
+		Name:        name,
+		Description: "OpsMini MCP 工具集（" + hostnameOr(serviceName) + "）",
+		TargetURL:   p.TargetURL,
+		BearerToken: tok,
+	})
+	if err != nil {
+		r.mu.Lock()
+		if r.gen == gen && r.srv == srv {
+			r.mcpErr = err.Error()
+		}
+		r.mu.Unlock()
+		log.Printf("mesh: 重新发布 MCP 服务 mcp://%s 失败：%v", name, err)
+		return
+	}
+	r.mu.Lock()
+	if r.gen != gen || r.srv != srv {
+		r.mu.Unlock()
+		if ep.Close != nil {
+			_ = ep.Close()
+		}
+		return
+	}
+	r.mcpEp = ep
+	r.mcpErr = ""
+	r.mcpRetry = 0
+	r.mu.Unlock()
+	log.Printf("mesh: republished MCP service mcp://%s", name)
+}
+
+// scheduleMCPRetry re-attempts MCP publication after a short delay when the
+// bearer token was not ready yet. Bounded per member lifetime so a broken
+// token source cannot spin forever; Stop/restart resets the counter.
+func (r *Runtime) scheduleMCPRetry() {
+	r.mu.Lock()
+	if r.mcpRetry >= mcpMaxTokenRetries {
+		r.mu.Unlock()
+		return
+	}
+	r.mcpRetry++
+	gen := r.gen
+	r.mu.Unlock()
+	time.AfterFunc(mcpRetryDelay, func() {
+		r.mu.Lock()
+		ok := r.gen == gen && r.srv != nil && r.serviceName != "" && r.mcpEp == nil
+		r.mu.Unlock()
+		if ok {
+			go r.republishMCP()
+		}
+	})
 }
 
 // StateDir returns the directory holding identity.key / credential.json.
@@ -240,8 +361,10 @@ func (r *Runtime) stopLocked() {
 		_ = r.srv.Close()
 		r.srv = nil
 	}
+	r.serviceName = ""
 	r.starting = false
 	r.mcpErr = ""
+	r.mcpRetry = 0
 }
 
 func sameEnrollment(a, b Enrollment) bool {
@@ -325,8 +448,10 @@ func (r *Runtime) run(gen int, enr Enrollment) {
 	// （高危工具默认不暴露）。附加能力：未启用或发布失败不影响 A2A，原因记入状态。
 	var mcpEP *meshnet.MCPEndpoint
 	mcpErrMsg := ""
+	retryMCP := false
 	r.mu.Lock()
 	mcpPub := r.mcp
+	mcpSeq := r.mcpSeq
 	r.mu.Unlock()
 	if strings.TrimSpace(mcpPub.TargetURL) != "" {
 		if mcpPub.Enabled != nil && !mcpPub.Enabled() {
@@ -337,18 +462,26 @@ func (r *Runtime) run(gen int, enr Enrollment) {
 				tok = mcpPub.Token()
 			}
 			mcpName := MCPServiceName(serviceName)
-			pubEP, mErr := serv.ListenMCP(ctx, meshnet.MCPOptions{
-				Name:        mcpName,
-				Description: "OpsMini MCP 工具集（" + hostnameOr(serviceName) + "）",
-				TargetURL:   mcpPub.TargetURL,
-				BearerToken: tok,
-			})
-			if mErr != nil {
-				mcpErrMsg = mErr.Error()
-				log.Printf("mesh: 发布 MCP 服务 mcp://%s 失败：%v", mcpName, mErr)
+			if tok == "" {
+				// 面板 MCP 令牌是懒生成的；启动期设置表可能正被占用。
+				// 用空令牌发布只会得到一个始终 401 的服务，留给重试。
+				mcpErrMsg = "MCP Server 令牌暂不可用，稍后重试"
+				retryMCP = true
+				log.Printf("mesh: MCP Server 令牌暂不可用，跳过发布 mcp://%s（稍后重试）", mcpName)
 			} else {
-				mcpEP = pubEP
-				log.Printf("mesh: published MCP service mcp://%s", mcpName)
+				pubEP, mErr := serv.ListenMCP(ctx, meshnet.MCPOptions{
+					Name:        mcpName,
+					Description: "OpsMini MCP 工具集（" + hostnameOr(serviceName) + "）",
+					TargetURL:   mcpPub.TargetURL,
+					BearerToken: tok,
+				})
+				if mErr != nil {
+					mcpErrMsg = mErr.Error()
+					log.Printf("mesh: 发布 MCP 服务 mcp://%s 失败：%v", mcpName, mErr)
+				} else {
+					mcpEP = pubEP
+					log.Printf("mesh: published MCP service mcp://%s", mcpName)
+				}
 			}
 		}
 	}
@@ -373,12 +506,26 @@ func (r *Runtime) run(gen int, enr Enrollment) {
 	r.srv = serv
 	r.ep = ep
 	r.mcpEp = mcpEP
+	r.serviceName = serviceName
 	r.mcpErr = mcpErrMsg
+	if mcpEP != nil {
+		r.mcpRetry = 0
+	}
 	r.httpSrv = httpSrv
 	r.cancel = cancel
 	r.starting = false
 	r.lastErr = ""
+	// SetMCP may have run while we were joining (it saw srv == nil and left the
+	// republication to us); re-publish MCP with the latest config in that case.
+	needRepublish := r.mcpSeq != mcpSeq
 	r.mu.Unlock()
+
+	if retryMCP {
+		r.scheduleMCPRetry()
+	}
+	if needRepublish {
+		go r.republishMCP()
+	}
 
 	go func() {
 		if err := httpSrv.Serve(ep.PrivateListener); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {

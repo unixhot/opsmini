@@ -3,12 +3,135 @@ package aiagent
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+// Headers stamped by the embedded Agent Mesh node on the loopback HTTP requests
+// it makes when forwarding a remote peer's MCP call to this endpoint (see
+// third_party/agentmesh/internal/node/mcp_caller.go).
+//
+// They are honoured only when the TCP peer is loopback: a remote client holding
+// the MCP bearer token could otherwise spoof any caller identity.
+const (
+	meshHeaderPeerID    = "X-Peer-Id"
+	meshHeaderPrincipal = "X-Mesh-Principal"
+	meshHeaderEmail     = "X-Mesh-Email"
+	meshHeaderRoles     = "X-Mesh-Roles"
+	meshHeaderActorNode = "X-Mesh-Actor-Node"
+)
+
+// mcpCaller is the verified mesh identity of an MCP call forwarded through the
+// embedded Agent Mesh node. Nil for direct local/remote MCP clients.
+type mcpCaller struct {
+	PeerID    string
+	Principal string
+	Email     string
+	Roles     []string
+	ActorNode string
+}
+
+// auditName is the username recorded in OpsMini's audit log and handed to tools
+// as the acting user; capped to the audit column's 64-character width.
+func (c *mcpCaller) auditName() string {
+	if c == nil {
+		return "mcp-client"
+	}
+	name := c.Principal
+	if name == "" {
+		name = c.Email
+	}
+	peer := c.PeerID
+	if peer == "" {
+		peer = c.ActorNode
+	}
+	if name == "" && peer == "" {
+		return "mcp-client"
+	}
+	short := peer
+	if len(short) > 12 {
+		short = short[:12] + "..."
+	}
+	switch {
+	case name != "" && short != "":
+		return truncateRunes("mesh:"+name+"@"+short, 64)
+	case name != "":
+		return truncateRunes("mesh:"+name, 64)
+	default:
+		return truncateRunes("mesh:"+short, 64)
+	}
+}
+
+func truncateRunes(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max])
+}
+
+type mcpCallerKey struct{}
+
+func withMCPCaller(ctx context.Context, c *mcpCaller) context.Context {
+	return context.WithValue(ctx, mcpCallerKey{}, c)
+}
+
+func mcpCallerFromContext(ctx context.Context) *mcpCaller {
+	if ctx == nil {
+		return nil
+	}
+	c, _ := ctx.Value(mcpCallerKey{}).(*mcpCaller)
+	return c
+}
+
+// mcpCallerFromRequest extracts mesh attribution headers from a loopback
+// request; returns nil for requests that did not come through the mesh node.
+func mcpCallerFromRequest(r *http.Request) *mcpCaller {
+	if r == nil || !isLoopbackAddr(r.RemoteAddr) {
+		return nil
+	}
+	peer := meshHeaderValue(r, meshHeaderPeerID)
+	principal := meshHeaderValue(r, meshHeaderPrincipal)
+	email := meshHeaderValue(r, meshHeaderEmail)
+	actor := meshHeaderValue(r, meshHeaderActorNode)
+	if peer == "" && principal == "" && email == "" && actor == "" {
+		return nil
+	}
+	c := &mcpCaller{PeerID: peer, Principal: principal, Email: email, ActorNode: actor}
+	if roles := meshHeaderValue(r, meshHeaderRoles); roles != "" {
+		for _, role := range strings.Split(roles, ",") {
+			if role = strings.TrimSpace(role); role != "" {
+				c.Roles = append(c.Roles, role)
+			}
+		}
+	}
+	return c
+}
+
+func meshHeaderValue(r *http.Request, key string) string {
+	v := strings.TrimSpace(r.Header.Get(key))
+	if v == "" {
+		return ""
+	}
+	if decoded, err := url.PathUnescape(v); err == nil {
+		return strings.TrimSpace(decoded)
+	}
+	return v
+}
+
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
 
 // MCPServer exposes the agent's tool registry over the Model Context Protocol
 // (Streamable HTTP), so external MCP clients — Claude Desktop, Cursor, OpsAnt or
@@ -57,6 +180,9 @@ func (s *MCPServer) Handler() http.Handler {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="opsmini-mcp"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
+		}
+		if c := mcpCallerFromRequest(r); c != nil {
+			r = r.WithContext(withMCPCaller(r.Context(), c))
 		}
 		inner.ServeHTTP(w, r)
 	})
@@ -147,11 +273,19 @@ func (s *MCPServer) call(ctx context.Context, t *Tool, req *mcp.CallToolRequest)
 		}
 	}
 
+	// 调用方身份：经内嵌 Agent Mesh 节点转发过来的请求带 X-Mesh-*/X-Peer-Id
+	// 归属头，审计与工具执行都以该身份记录；直接访问 /mcp 的客户端仍记为
+	// mcp-client。
+	actor := "mcp-client"
+	if c := mcpCallerFromContext(ctx); c != nil {
+		actor = c.auditName()
+	}
+
 	// The guard rails apply to remote callers exactly as they do to the agent.
 	if s.guard != nil {
 		if reason, rule := s.guard.Scan(t, args); reason != "" {
 			if s.Audit != nil {
-				s.Audit(0, "mcp-client", "mcp_tool", t.Name, "deny:"+rule+": "+t.Name, "")
+				s.Audit(0, actor, "mcp_tool", t.Name, "deny:"+rule+": "+t.Name, "")
 			}
 			return mcpError(reason), nil
 		}
@@ -160,13 +294,13 @@ func (s *MCPServer) call(ctx context.Context, t *Tool, req *mcp.CallToolRequest)
 		return mcpError("该工具属于高危操作，MCP 远程调用默认被禁用（可在面板中开启「允许 MCP 高危操作」）"), nil
 	}
 
-	result, err := t.Execute(ExecContext{Context: ctx, Username: "mcp-client"}, args)
+	result, err := t.Execute(ExecContext{Context: ctx, Username: actor}, args)
 	if s.Audit != nil {
 		detail := t.Name + " " + string(req.Params.Arguments)
 		if err != nil {
 			detail += " | error: " + err.Error()
 		}
-		s.Audit(0, "mcp-client", "mcp_tool", t.Name, truncateText(detail, 500), "")
+		s.Audit(0, actor, "mcp_tool", t.Name, truncateText(detail, 500), "")
 	}
 	if err != nil {
 		return mcpError("工具执行失败：" + err.Error()), nil
