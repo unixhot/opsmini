@@ -350,6 +350,12 @@ func (r *Runtime) handler(serv *meshnet.Server, ep *meshnet.Endpoints, serviceNa
 	return mux
 }
 
+// remoteTaskTimeout caps one delegated task. The caller normally sets its own
+// deadline (opsmini-server uses 120s), but a task arriving from any other mesh
+// member must not be able to hold the local AI Agent loop open indefinitely.
+// Var rather than const so tests can shorten it.
+var remoteTaskTimeout = 5 * time.Minute
+
 // invoke runs one task through the panel's AI Agent executor.
 func (r *Runtime) invoke(ctx context.Context, caller, prompt string) (string, error) {
 	if r.exec == nil {
@@ -359,7 +365,14 @@ func (r *Runtime) invoke(ctx context.Context, caller, prompt string) (string, er
 	if prompt == "" {
 		return "", errors.New("任务内容为空")
 	}
-	return r.exec(ctx, caller, prompt)
+	// 服务端自身的时长上限：调用方取消/超时也通过 ctx 传入，两者取先到者。
+	ctx, cancel := context.WithTimeout(ctx, remoteTaskTimeout)
+	defer cancel()
+	reply, err := r.exec(ctx, caller, prompt)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "", fmt.Errorf("远端任务执行超时（超过 %s）", remoteTaskTimeout)
+	}
+	return reply, err
 }
 
 // Status returns the current snapshot. Live fields (routers, expiry, lapse)

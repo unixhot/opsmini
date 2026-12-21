@@ -500,11 +500,18 @@ func New(cfg *config.Config, db *gorm.DB, metrics *service.MetricCollector, vers
 	// Agent Mesh（内嵌 sdk/meshnet）：入网配置由 OpsAnt 在 RegisterAck 中下发，
 	// 这里只接执行器 —— A2A 收到的任务交给本机 AI Agent 执行链（工具策略、审批、
 	// 审计全部复用）。Model 未配置时 Agent.Send 会返回明确错误，由 A2A 回给调用方。
+	//
+	// RoleName 必须是真实存在的角色：availableTools 用 roleSvc.HasPerm(role, tool.Perm)
+	// 过滤工具，早先写的自定义名 "mesh" 不在角色表里 → 所有声明了权限点的工具（约一半，
+	// 含 docker_ps / 日志 / 文件 / 安全视图）被静默隐藏。这里按定时任务同等口径用
+	// admin 角色；真正的边界由下面 Unattended=true 承担：需人工确认（confirm 级）的
+	// 工具会被直接拒绝并把理由回给模型，只放行只读/自动级工具。调用方身份（caller）
+	// 仍写进 Username 与标题，用于审计。
 	meshRT := mesh.New(panelDataDir(), func(ctx context.Context, caller, prompt string) (string, error) {
 		res, err := agentBundle.agent.Send(ctx, aiagent.RunOptions{
 			UserID:     aiagent.SystemUserID,
 			Username:   caller,
-			RoleName:   "mesh",
+			RoleName:   model.RoleAdmin,
 			Title:      "Agent Mesh · " + caller,
 			Unattended: true,
 		}, prompt)

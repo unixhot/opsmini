@@ -73,14 +73,14 @@ iwr -useb https://opsmini.com/install.ps1 -OutFile $env:TEMP\opsmini.ps1; & $env
 # Linux
 curl -fsSL <opsant>/uploads/agent/opsmini/install.sh | sudo bash -s -- \
   --server-addr <opsant-ip>:4507 --server-token <token> \
-  --base-url <opsant>/uploads/agent/opsmini --version v1.5.0
+  --base-url <opsant>/uploads/agent/opsmini --version v1.6.0
 ```
 
 ```powershell
 # Windows
 iwr -useb <opsant>/uploads/agent/opsmini/install.ps1 -OutFile $env:TEMP\opsmini.ps1
 & $env:TEMP\opsmini.ps1 -ServerAddr <opsant-ip>:4507 -ServerToken <token> `
-  -BaseUrl <opsant>/uploads/agent/opsmini -Version v1.5.0
+  -BaseUrl <opsant>/uploads/agent/opsmini -Version v1.6.0
 ```
 
 注册完成后，OpsAnt 会在注册应答里下发 Agent Mesh 入网配置，OpsMini **自动**以
@@ -111,6 +111,7 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o dist/opsmini.exe ./cmd/agent
 - [AI 智能体设计 / AI Agent design](docs/ai-agent.md)（7 语言）
 - [构建与部署手册](docs/build-and-deploy.md)
 - [主机安全设计](docs/host-security-design.md)
+- [Agent Mesh 接入](docs/agent-mesh.md)（内嵌成员节点、A2A 委托、状态排查）
 
 ### 版权
 
