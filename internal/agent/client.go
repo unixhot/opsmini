@@ -77,6 +77,13 @@ type Client struct {
 	// the error otherwise. Without it the reconnect loop is entirely silent —
 	// the settings page says "运行中" while the agent retries forever.
 	onState func(error)
+	// meshEnrolled reports whether a usable Agent Mesh credential is already
+	// persisted locally. It is sent as Register.mesh_enrolled so OpsAnt only
+	// mints a bootstrap token when one is actually needed.
+	meshEnrolled func() bool
+	// onMesh receives the Agent Mesh enrollment carried by RegisterAck.mesh.
+	// Nil when the server predates mesh support (or no mesh is configured).
+	onMesh func(*MeshConfig)
 }
 
 // New creates an Agent client. hostname is usually os.Hostname(); version is the build
@@ -94,6 +101,13 @@ func New(cfg Config, hostname, version, instanceID string) *Client {
 // SetStateHandler registers a callback invoked on every link state change
 // (nil = registered, non-nil = failure). Set it before Run.
 func (c *Client) SetStateHandler(fn func(error)) { c.onState = fn }
+
+// SetMeshWiring registers the mesh enrollment hooks. enrolled reports whether a
+// credential exists; onMesh is called whenever a RegisterAck carries mesh config.
+func (c *Client) SetMeshWiring(enrolled func() bool, onMesh func(*MeshConfig)) {
+	c.meshEnrolled = enrolled
+	c.onMesh = onMesh
+}
 
 // Run connects and reconnects until ctx is cancelled. Safe to call once per process.
 func (c *Client) Run(ctx context.Context) {
@@ -142,16 +156,23 @@ func (c *Client) connect(ctx context.Context) error {
 		return err
 	}
 
-	// Register first.
+	// Register first. mesh_capable tells OpsAnt this Agent understands
+	// RegisterAck.mesh; mesh_enrolled avoids minting a token we will not use.
+	enrolled := false
+	if c.meshEnrolled != nil {
+		enrolled = c.meshEnrolled()
+	}
 	if err := stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Register{
 		Register: &agentpb.Register{
-			Token:     c.cfg.Token,
-			Hostname:  c.hostname,
-			Version:   c.version,
-			Os:        runtime.GOOS,
-			Arch:      runtime.GOARCH,
-			PanelPort: c.panelPort,
-			AgentId:   c.instanceID,
+			Token:        c.cfg.Token,
+			Hostname:     c.hostname,
+			Version:      c.version,
+			Os:           runtime.GOOS,
+			Arch:         runtime.GOARCH,
+			PanelPort:    c.panelPort,
+			AgentId:      c.instanceID,
+			MeshCapable:  true,
+			MeshEnrolled: enrolled,
 		},
 	}}); err != nil {
 		return err
@@ -173,6 +194,14 @@ func (c *Client) connect(ctx context.Context) error {
 	log.Printf("agent: registered with %s as agent_id=%s", c.cfg.ServerAddr, ack.AgentId)
 	if c.onState != nil {
 		c.onState(nil)
+	}
+	// OpsAnt may deliver a mesh enrollment with the ack. The handler only starts
+	// the embedded member in the background, but run it in its own goroutine so
+	// a slow handler can never stall the gRPC receive loop.
+	if mc := meshFromPB(ack.GetMesh()); mc != nil {
+		if c.onMesh != nil {
+			go c.onMesh(mc)
+		}
 	}
 
 	// Single writer goroutine: all sends (heartbeat / result / file ack) go through sendCh,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/opsmini/opsmini/internal/agent"
 	"github.com/opsmini/opsmini/internal/config"
+	"github.com/opsmini/opsmini/internal/mesh"
 )
 
 const (
@@ -30,6 +31,9 @@ type AgentConfigService struct {
 	// short, and running two at once only produces confusing interleaved
 	// registrations on the Server side.
 	probeMu sync.Mutex
+	// mesh is the embedded Agent Mesh member. Nil when the feature is not wired
+	// (tests, standalone use), in which case everything degrades to gRPC only.
+	mesh *mesh.Runtime
 }
 
 // NewAgentConfigService creates an AgentConfigService.
@@ -85,6 +89,15 @@ func (s *AgentConfigService) Save(addr, token string) error {
 }
 
 func (s *AgentConfigService) apply(addr, token string) {
+	// Disconnect: drop the link and the embedded mesh member together. The
+	// persisted identity/credential go too, so a later connect to a different
+	// OpsAnt does not inherit an old peer identity (user decision 2026-12-21).
+	if strings.TrimSpace(addr) == "" {
+		if s.mesh != nil {
+			s.mesh.Stop()
+			s.mesh.ClearState()
+		}
+	}
 	heartbeat := time.Duration(s.cfg.HeartbeatSeconds) * time.Second
 	s.mgr.Start(agent.Config{
 		ServerAddr: addr,
@@ -92,6 +105,67 @@ func (s *AgentConfigService) apply(addr, token string) {
 		PanelPort:  s.panelPort,
 		Heartbeat:  heartbeat,
 	})
+}
+
+// SetMesh wires the embedded Agent Mesh runtime. The enrollment itself arrives
+// later in RegisterAck.mesh; the hooks registered here carry it to the runtime.
+func (s *AgentConfigService) SetMesh(rt *mesh.Runtime) {
+	s.mesh = rt
+	if rt == nil {
+		return
+	}
+	s.mgr.SetMeshWiring(rt.HasCredential, func(mc *agent.MeshConfig) {
+		rt.Apply(mesh.Enrollment{
+			Enabled:         mc.Enabled,
+			ControlPlaneURL: mc.ControlPlaneURL,
+			BootstrapToken:  mc.BootstrapToken,
+			ServiceName:     mc.ServiceName,
+			Labels:          mc.Labels,
+			CACertPEM:       mc.CACertPEM,
+		})
+	})
+}
+
+// MeshStatus returns the embedded member's snapshot (zero value when not wired).
+func (s *AgentConfigService) MeshStatus() mesh.Status {
+	if s.mesh == nil {
+		return mesh.Status{}
+	}
+	return s.mesh.Status()
+}
+
+// Overall collapses the two channels into the single state the panel shows:
+//
+//	stopped    未接入
+//	connecting 连接中（gRPC 未确认，或 Mesh 正在入网）
+//	failed     连接失败（gRPC 链路错误）
+//	degraded   已接入，但 Mesh 实时通道未就绪（OpsAnt 下发了入网配置却没连上）
+//	ok         已接入（Mesh 在线，或服务端未启用 Mesh）
+func (s *AgentConfigService) Overall() string {
+	addr, _ := s.effective()
+	if strings.TrimSpace(addr) == "" || !s.mgr.Running() {
+		return "stopped"
+	}
+	if s.mgr.LastError() != nil {
+		return "failed"
+	}
+	if !s.mgr.Connected() {
+		return "connecting"
+	}
+	if s.mesh == nil {
+		return "ok"
+	}
+	ms := s.mesh.Status()
+	switch {
+	case ms.Running && ms.PeerID != "":
+		return "ok"
+	case ms.Starting:
+		return "connecting"
+	case ms.Expected:
+		return "degraded"
+	default:
+		return "ok"
+	}
 }
 
 // Probe tests whether the given address + token can actually register with the

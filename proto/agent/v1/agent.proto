@@ -64,6 +64,11 @@ message Register {
   // Agent 本地持久化的实例 ID（opsmini-xxxxxxxxxxxx），用于在主机名/IP 重复时唯一标识主机。
   // 空值表示旧版 Agent 未上报，Server 会临时回落到 hostname 作为索引键。
   string agent_id = 7;
+  // 8/9 是 Agent Mesh（内嵌 sdk/meshnet）的能力协商字段：
+  // mesh_capable 表示本 Agent 能处理 RegisterAck.mesh；mesh_enrolled 表示本地已有有效
+  // 凭证，无需再签发 bootstrap token。旧 Server 忽略未知字段，行为不变。
+  bool mesh_capable = 8;
+  bool mesh_enrolled = 9;
 }
 
 // RegisterAck 注册确认（Server -> Agent）。
@@ -71,6 +76,20 @@ message RegisterAck {
   bool ok = 1;
   string message = 2;
   string agent_id = 3; // Server 分配的 Agent ID
+  // 4: Agent Mesh 入网配置。仅当 Server 支持 Mesh 且 Agent 标记 mesh_capable 时下发；
+  // 旧 Server 留空，Agent 退化为仅 gRPC 接入。
+  MeshEnrollment mesh = 4;
+}
+
+// MeshEnrollment 是 OpsAnt 在注册应答中下发的 Agent Mesh 入网配置。
+// 用户只需配置一次「接入 OpsAnt」，Mesh 身份由服务端派生，不在面板单独配置。
+message MeshEnrollment {
+  bool enabled = 1;                // 是否启用；false 或缺省 = 不接入 Mesh
+  string control_plane_url = 2;    // agentmesh-one 地址，如 https://10.0.0.3:8012
+  string bootstrap_token = 3;      // 一次性加入令牌（本地已有凭证时忽略）
+  string service_name = 4;         // A2A 服务名，默认 opsmini.<hostname>
+  map<string, string> labels = 5;  // 节点标签，如 role=opsmini, site=shanghai
+  string ca_cert_pem = 6;          // 自签 CA（PEM），用于校验控制面/路由器的 TLS
 }
 
 // Heartbeat 心跳（Agent -> Server）。

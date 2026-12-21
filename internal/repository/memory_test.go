@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
+	"github.com/opsmini/opsmini/internal/pkg/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 

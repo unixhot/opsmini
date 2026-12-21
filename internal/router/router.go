@@ -3,6 +3,7 @@ package router
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -18,10 +19,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/opsmini/opsmini/internal/agent"
+	"github.com/opsmini/opsmini/internal/aiagent"
 	v1 "github.com/opsmini/opsmini/internal/api/v1"
 	"github.com/opsmini/opsmini/internal/backup"
 	"github.com/opsmini/opsmini/internal/config"
 	"github.com/opsmini/opsmini/internal/drill"
+	"github.com/opsmini/opsmini/internal/mesh"
 	"github.com/opsmini/opsmini/internal/middleware"
 	"github.com/opsmini/opsmini/internal/model"
 	"github.com/opsmini/opsmini/internal/pkg/jwt"
@@ -354,7 +357,8 @@ func New(cfg *config.Config, db *gorm.DB, metrics *service.MetricCollector, vers
 	settingHandler := v1.NewSettingHandler(settingSvc)
 
 	// OpsAnt link configuration: panel settings override config.yaml, applied at runtime (Agent reconnect).
-	agentConfigSvc.Init()
+	// agentConfigSvc.Init() 延后到 Agent Mesh 接线之后执行：注册应答会带回 Mesh 入网配置，
+	// 必须保证 Agent 首次注册前回调已经挂好。
 	agentConfigHandler := v1.NewAgentConfigHandler(agentConfigSvc)
 
 	// Alert monitor: periodically evaluates rules, records events, and cleans up by retention time.
@@ -492,6 +496,28 @@ func New(cfg *config.Config, db *gorm.DB, metrics *service.MetricCollector, vers
 	// 2-minute reconcile tick.
 	mcpHandler.Status = agentBundle.mcpStatus
 	mcpSvc.OnChange = agentBundle.reloadMCP
+
+	// Agent Mesh（内嵌 sdk/meshnet）：入网配置由 OpsAnt 在 RegisterAck 中下发，
+	// 这里只接执行器 —— A2A 收到的任务交给本机 AI Agent 执行链（工具策略、审批、
+	// 审计全部复用）。Model 未配置时 Agent.Send 会返回明确错误，由 A2A 回给调用方。
+	meshRT := mesh.New(panelDataDir(), func(ctx context.Context, caller, prompt string) (string, error) {
+		res, err := agentBundle.agent.Send(ctx, aiagent.RunOptions{
+			UserID:     aiagent.SystemUserID,
+			Username:   caller,
+			RoleName:   "mesh",
+			Title:      "Agent Mesh · " + caller,
+			Unattended: true,
+		}, prompt)
+		if err != nil {
+			return "", err
+		}
+		if res == nil {
+			return "", errors.New("AI Agent 未返回结果")
+		}
+		return res.Content, nil
+	})
+	agentConfigSvc.SetMesh(meshRT)
+	agentConfigSvc.Init()
 
 	// v1.3.0 perception + trigger: collectors -> incidents -> agent runs.
 	sharedNotifier := service.NewNotifier(repository.NewNotificationRepo(db), func() map[string]string {

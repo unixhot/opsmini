@@ -27,6 +27,11 @@ type Manager struct {
 	// ctrl is carried across reconnects so a restart of the link keeps the
 	// subsystems wired to the new client.
 	ctrl controls
+	// meshEnrolled / meshHandler are carried across reconnects the same way:
+	// the mesh enrollment arrives on every RegisterAck and must reach the
+	// embedded member regardless of how many times the link restarted.
+	meshEnrolled func() bool
+	meshHandler  func(*MeshConfig)
 }
 
 // NewManager creates an Agent lifecycle manager. instanceID is the panel's
@@ -64,6 +69,12 @@ func (m *Manager) Start(cfg Config) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cl := New(cfg, m.hostname, m.version, m.instanceID)
 	cl.SetControls(m.ctrl.plugin)
+	handler := m.meshHandler
+	cl.SetMeshWiring(m.meshEnrolled, func(mc *MeshConfig) {
+		if handler != nil {
+			handler(mc)
+		}
+	})
 	cl.SetStateHandler(m.setState)
 	go cl.Run(ctx)
 	m.cancel = cancel
@@ -73,6 +84,16 @@ func (m *Manager) Start(cfg Config) {
 // Stop disconnects the Agent if it is running.
 func (m *Manager) Stop() {
 	m.Start(Config{})
+}
+
+// SetMeshWiring registers the mesh enrollment hooks (see Client.SetMeshWiring).
+// Call it before Start; the hooks are stored on the Manager and handed to every
+// Client the reconnect loop creates.
+func (m *Manager) SetMeshWiring(enrolled func() bool, onMesh func(*MeshConfig)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.meshEnrolled = enrolled
+	m.meshHandler = onMesh
 }
 
 // Identity returns the agent's base identity (hostname, version, instance ID).

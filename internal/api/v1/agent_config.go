@@ -35,6 +35,10 @@ func (h *AgentConfigHandler) Get(c *gin.Context) {
 		// The raw gRPC text alone is unreadable; the hint names the fix.
 		"link_error": linkErr,
 		"link_hint":  agentExplain(linkErr),
+		// overall 把 gRPC 与 Mesh 两条通道合成一个状态（stopped/connecting/failed/degraded/ok），
+		// 面板只显示这一个状态；mesh 里是折叠区的只读细节。
+		"overall": h.svc.Overall(),
+		"mesh":    h.svc.MeshStatus(),
 	})
 }
 
