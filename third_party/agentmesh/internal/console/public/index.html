@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Mesh Console</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Landing Page Overlay -->
+    <div id="landing-page" class="landing-overlay active">
+        <div class="landing-content glass-panel">
+            <div class="logo">
+                <div class="logo-icon"></div>
+                <h2>Agent Mesh</h2>
+            </div>
+            <p class="subtitle">Manage your global Agent Mesh network.</p>
+            
+            <div class="auth-buttons auth-group" id="sso-login-group">
+                <p class="auth-label">Interactive Single Sign-On</p>
+                <button class="btn btn-primary btn-block" onclick="redirectToSSO()">
+                    Log In with OIDC (Redirect)
+                </button>
+                <div class="divider divider-spaced"><span>or use manual tokens</span></div>
+            </div>
+
+            <div class="auth-buttons">
+                <p class="auth-label">Sign In via OIDC Token</p>
+                <div class="input-group">
+                    <input type="password" id="oidc-token-input" placeholder="OIDC JWT Token">
+                </div>
+                <button class="btn btn-primary btn-block auth-submit" onclick="loginOIDC()">
+                    Sign In with Token
+                </button>
+            </div>
+            
+            <div class="divider">
+                <span>Admin</span>
+            </div>
+            
+            <div class="admin-login-section">
+                <p>Root Access via Token</p>
+                <div class="input-group">
+                    <input type="password" id="admin-token-input" placeholder="Bearer Token">
+                </div>
+                <button class="btn btn-primary btn-block auth-submit" onclick="saveAdminToken()">
+                    Login as Admin
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard Application -->
+    <div class="app-container" id="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo"></div>
+                <div>
+                    <h2>Agent Mesh Console</h2>
+                    <span class="version">__AGENTMESH_VERSION__</span>
+                </div>
+            </div>
+            <nav class="sidebar-nav" aria-label="Sections">
+                <a href="#overview" class="nav-item active" data-target="overview">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                    Overview
+                </a>
+                <a href="#users" class="nav-item" data-target="users">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    Users
+                </a>
+                <a href="#nodes" class="nav-item" data-target="nodes">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    Nodes
+                </a>
+                <a href="#services" class="nav-item" data-target="services">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                    Services
+                </a>
+                <a href="#enrollments" class="nav-item" data-target="enrollments">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                    Enrollments
+                </a>
+                <a href="#routers" class="nav-item" data-target="routers">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M2 12h20"></path><path d="M12 2v20"></path><rect x="2" y="2" width="20" height="20" rx="2" ry="2"></rect></svg>
+                    Routers
+                </a>
+                <a href="#bootstrap" class="nav-item" data-target="bootstrap">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                    Bootstrap Tokens
+                </a>
+                <a href="#policy" class="nav-item" data-target="policy">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    Mesh Policy
+                </a>
+            </nav>
+        </aside>
+
+        <!-- Sidebar scrim, shown behind the drawer on mobile -->
+        <div class="sidebar-scrim" id="sidebar-scrim" onclick="closeSidebar()"></div>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <header class="topbar">
+                <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" aria-label="Toggle navigation">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                </button>
+                <div class="search-bar">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <input type="search" id="resource-search" placeholder="Search resources..." aria-label="Search resources">
+                </div>
+                <div class="user-profile">
+                    <div class="avatar" aria-hidden="true">A</div>
+                    <span>Admin</span>
+                    <button class="btn btn-sm btn-logout" onclick="logout()">Logout</button>
+                </div>
+            </header>
+
+            <div class="content-scroll">
+                <p id="live-status" class="visually-hidden" role="status" aria-live="polite"></p>
+                <!-- Overview View -->
+                <section id="view-overview" class="view-section active">
+                    <div class="header-banner">
+                        <h1>Network Overview</h1>
+                        <p>Real-time statistics for your zero-trust mesh.</p>
+                        <button class="btn btn-primary" onclick="loadData()">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                            Refresh
+                        </button>
+                    </div>
+
+                    <!-- Each card links to the view that lists what it counts. -->
+                    <div class="stats-grid">
+                        <a class="stat-card" href="#users">
+                            <div class="stat-title">Active Users</div>
+                            <div class="stat-value" id="stat-users">0</div>
+                        </a>
+                        <a class="stat-card" href="#nodes">
+                            <div class="stat-title">Enrolled Nodes</div>
+                            <div class="stat-value" id="stat-nodes">0</div>
+                        </a>
+                        <a class="stat-card" href="#routers">
+                            <div class="stat-title">Active Routers</div>
+                            <div class="stat-value" id="stat-routers">0</div>
+                        </a>
+                        <a class="stat-card" href="#enrollments">
+                            <div class="stat-title">Pending Enrollments</div>
+                            <div class="stat-value" id="stat-pending">0</div>
+                        </a>
+                    </div>
+
+                    <div class="section-header section-header-spaced">
+                        <h2>Network Topography</h2>
+                    </div>
+                    <div id="router-topography-list" class="router-cards-grid">
+                        <div class="grid-placeholder">Loading topography...</div>
+                    </div>
+                </section>
+
+                <!-- Users View -->
+                <section id="view-users" class="view-section">
+                    <div class="section-header">
+                        <h2>Users</h2>
+                    </div>
+                    <div class="card">
+                        <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Subject (OIDC)</th>
+                                    <th>Role</th>
+                                    <th>Email</th>
+                                    <th>Created</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-users">
+                                <tr><td colspan="4" class="text-center">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Nodes View -->
+                <section id="view-nodes" class="view-section">
+                    <div class="section-header">
+                        <h2>Enrolled Nodes</h2>
+                    </div>
+                    <div class="card">
+                        <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Node ID</th>
+                                    <th>Type</th>
+                                    <th>Owner</th>
+                                    <th>Recovery</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-nodes">
+                                <tr><td colspan="5" class="text-center">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                    <!-- Admins only: a revoked node keeps its record, so it can be restored. -->
+                    <details id="revoked-nodes" class="section-header-spaced" hidden>
+                        <summary class="section-header"><h2>Revoked Nodes</h2></summary>
+                        <div class="card">
+                            <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Node ID</th>
+                                        <th>Type</th>
+                                        <th>Owner</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-revoked-nodes"></tbody>
+                            </table>
+                            </div>
+                        </div>
+                    </details>
+                    <!-- Loaded on open, never by the refresh: expired rows pile up for the
+                         retention period, yet an expired OIDC node can renew until revoked. -->
+                    <details id="expired-nodes" class="section-header-spaced">
+                        <summary class="section-header"><h2>Expired Nodes</h2></summary>
+                        <div class="card">
+                            <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Node ID</th>
+                                        <th>Type</th>
+                                        <th>Owner</th>
+                                        <th>Expired</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-expired-nodes"></tbody>
+                            </table>
+                            </div>
+                            <button id="expired-nodes-more" class="btn btn-sm load-more" type="button" hidden>Load more</button>
+                        </div>
+                    </details>
+                </section>
+
+                <!-- Services View: self-reported by each node (see /nodes/catalog);
+                     a live-status cache, not authoritative, so ReportedAt matters. -->
+                <section id="view-services" class="view-section">
+                    <div class="section-header">
+                        <h2>Mesh Services</h2>
+                    </div>
+                    <div class="card">
+                        <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Service</th>
+                                    <th>Type</th>
+                                    <th>Description</th>
+                                    <th>Node ID</th>
+                                    <th>Reported At</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-services">
+                                <tr><td colspan="5" class="text-center">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Enrollments View -->
+                <section id="view-enrollments" class="view-section">
+                    <div class="section-header">
+                        <h2>Enrollment Requests</h2>
+                    </div>
+                    <div class="card">
+                        <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Request ID</th>
+                                    <th>Status</th>
+                                    <th>Created At</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-enrollments">
+                                <tr><td colspan="4" class="text-center">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Routers View -->
+                <section id="view-routers" class="view-section">
+                    <div class="section-header">
+                        <h2>Active Routers (Leases)</h2>
+                    </div>
+                    <div class="card">
+                        <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Router ID</th>
+                                    <th>Endpoint</th>
+                                    <th>Lease Expires</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-routers">
+                                <tr><td colspan="3" class="text-center">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Bootstrap Tokens View -->
+                <section id="view-bootstrap" class="view-section">
+                    <div class="section-header">
+                        <h2>Bootstrap Tokens</h2>
+                    </div>
+                    <div class="card card-form">
+                        <h3>Generate Bootstrap Token</h3>
+                        <form id="form-generate-token" class="stacked-form" onsubmit="event.preventDefault(); generateBootstrapToken();">
+                            <div class="input-group field">
+                                <label for="token-role" class="field-label">Role</label>
+                                <select id="token-role" class="form-control field-input">
+                                    <option value="mesh:role:node">Node (mesh:role:node)</option>
+                                    <option value="mesh:role:router">Router (mesh:role:router)</option>
+                                </select>
+                            </div>
+                            <div class="input-group field">
+                                <label for="token-owner" class="field-label">Owner ID <span class="field-optional">(optional)</span></label>
+                                <input type="text" id="token-owner" class="field-input" placeholder="Leave blank to use your own identity">
+                                <small id="token-owner-hint" class="field-hint">Admins only: issue this token on behalf of another user. The user must have logged in at least once.</small>
+                            </div>
+                            <div class="input-group field">
+                                <label for="token-usages" class="field-label">Max Usages</label>
+                                <input type="number" id="token-usages" class="field-input" value="1" min="1" required>
+                            </div>
+                            <div class="input-group field">
+                                <label for="token-ttl" class="field-label">TTL (hours)</label>
+                                <input type="number" id="token-ttl" class="field-input" value="24" min="1" required>
+                            </div>
+                            <div class="input-group field">
+                                <label for="token-desc" class="field-label">Description</label>
+                                <input type="text" id="token-desc" class="field-input" placeholder="Token purpose">
+                            </div>
+                            <div class="input-group field">
+                                <label for="token-ephemeral" class="field-label">
+                                    <input type="checkbox" id="token-ephemeral"> Ephemeral members
+                                </label>
+                                <small class="field-hint">Nodes enrolled with this token are forgotten an hour after they stop refreshing, instead of being kept for the node retention. For members that come and go: a fleet in a scale test, a probe, a CI job.</small>
+                            </div>
+                            <div class="input-group field" id="token-recovery-group">
+                                <label for="token-recovery" class="field-label">
+                                    <input type="checkbox" id="token-recovery"> Autonomous recovery
+                                </label>
+                                <small class="field-hint">Admins only: nodes enrolled with this token may refresh their credential on their own key even after the signing key that issued it has been retired. Off by default so a node offline past the key grace period needs a new token to rejoin.</small>
+                            </div>
+                            <button type="submit" class="btn btn-primary form-submit">Generate Token</button>
+                        </form>
+                        <div id="token-result" class="token-result" hidden>
+                            <div class="token-result-note">
+                                Token generated. Owner: <code id="token-result-owner"></code>. Copy it now &mdash; it is not stored and will not be shown again.
+                            </div>
+                            <div class="token-result-row">
+                                <input type="text" id="token-result-value" class="token-result-value" readonly onfocus="this.select();">
+                                <button type="button" class="btn" id="token-copy-btn" onclick="copyGeneratedToken();">Copy</button>
+                            </div>
+                            <div class="token-result-hint">
+                                Join a node with: <code id="token-result-cmd"></code>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3>Active Tokens</h3>
+                        <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Role</th>
+                                    <th>Owner</th>
+                                    <th>Usages</th>
+                                    <th>Expires</th>
+                                    <th>Members</th>
+                                    <th>Recovery</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-bootstrap">
+                                <tr><td colspan="9" class="text-center">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Mesh Policy View -->
+                <section id="view-policy" class="view-section">
+                    <div class="section-header">
+                        <h2>Mesh Security Policies</h2>
+                    </div>
+                    <div class="card policy-editor">
+                        <p class="policy-hint">
+                            Edited as YAML, submitted as the JSON the control plane's policy API accepts.
+                            Field names mirror the API schema exactly.
+                        </p>
+                        <textarea id="policy-yaml" class="code-editor" spellcheck="false" wrap="off"
+                                  aria-label="Mesh policy document" aria-describedby="policy-error"
+                                  placeholder="roles:&#10;  - name: dev&#10;    allowed_services: [&quot;mcp://git&quot;]&#10;    allowed_targets: [&quot;group:eng&quot;]&#10;bindings:&#10;  - role: dev&#10;    members: [&quot;user:bob&quot;]"></textarea>
+                        <p id="policy-error" class="editor-error" role="alert" hidden></p>
+                        <div class="policy-actions">
+                            <button class="btn btn-primary" id="policy-save" onclick="savePolicy()">Save &amp; Apply Policy</button>
+                            <span id="policy-dirty" class="policy-dirty" hidden>Unsaved changes</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+    <!-- Transient action feedback, announced as it arrives. -->
+    <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+    <script src="vendor/js-yaml.min.js"></script>
+    <script src="app.js"></script>
+    <script src="expired-nodes.js"></script>
+</body>
+</html>

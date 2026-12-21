@@ -1,0 +1,1510 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+package agentmesh.v1;
+option go_package = "github.com/google/agentmesh/api";
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+
+
+message AuthFrame {
+  bytes biscuit = 1;
+  string target_service = 2; // Optional: specific service requested
+}
+
+message AuthResponse {
+  bool success = 1;
+  string error = 2; // populated only if success is false
+  bytes biscuit = 3; // The server's own Biscuit token (for mutual auth)
+}
+
+// RouterGoAway is what a router sends, on GoAwayProtocolID, to a member it
+// will no longer hold: it is stopping, or it holds more members than it is
+// sized for. The member attaches to another router and does not come back
+// to this one before retry_after has passed. A member that does not speak
+// the protocol sees its connection close instead.
+message RouterGoAway {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    DRAINING = 1;   // the router is shutting down
+    OVERLOADED = 2; // the router is above its high watermark
+  }
+  Reason reason = 1;
+  google.protobuf.Duration retry_after = 2;
+}
+
+
+
+message MeshEvent {
+  enum Type {
+    BANNED = 0;
+    KEY_ROTATION = 1;
+    POLICY_UPDATE = 2;
+  }
+  Type type = 1;
+  string peer_id = 2;
+  // When the control plane recorded the event. Receivers ignore an event
+  // further than a few minutes from their clock and, for bans, one older
+  // than the last they applied for the peer.
+  google.protobuf.Timestamp event_time = 3;
+  bytes new_public_key = 4;
+  bytes signature = 5;
+}
+
+message EnrollRequest {
+  string jwt = 1;
+  string peer_id = 2;
+  bytes public_key = 3;
+  string requested_role = 4;
+  // Operator-declared labels (e.g. key "region", see api/labels.go).
+  // Validated fail-closed by the control plane and, once attested by the
+  // enrollment flow's gates, minted as signed label() facts in the
+  // biscuit. Empty means no claims.
+  map<string, string> labels = 5;
+  // Proof of possession of public_key's private half: challenge_unix_ms is
+  // the caller's clock in unix milliseconds and challenge_signature signs
+  // the UTF-8 bytes of "mesh:register:<peer_id>:<challenge_unix_ms>". It is
+  // an int64 because it is the number in the signed text, not an instant
+  // for display. Required, and peer_id must be derived from public_key.
+  // The JWT proves who is asking; this proves they hold the key they are
+  // asking to bind, so an identity cannot register (and overwrite) another
+  // node's peer_id.
+  int64 challenge_unix_ms = 6;
+  bytes challenge_signature = 7;
+}
+
+message EnrollResponse {
+  bytes biscuit_token = 1;
+  string error_message = 2;
+  bytes control_plane_public_key = 3;
+  repeated string router_addresses = 4;
+  google.protobuf.Timestamp expire_time = 5;
+}
+
+enum EnrollmentStatus {
+  ENROLLMENT_STATUS_UNSPECIFIED = 0;
+  ENROLLMENT_STATUS_PENDING = 1;
+  ENROLLMENT_STATUS_APPROVED = 2;
+  ENROLLMENT_STATUS_REJECTED = 3;
+}
+
+message BootstrapEnrollRequest {
+  string bootstrap_token = 1;
+  string peer_id = 2;
+  bytes public_key = 3;
+  string requested_role = 4;
+  // Operator-declared labels; the admin approving the enrollment attests
+  // them (see EnrollRequest.labels).
+  map<string, string> labels = 5;
+  // Proof of possession of public_key's private half: challenge_unix_ms is
+  // the caller's clock in unix milliseconds and challenge_signature signs
+  // the UTF-8 bytes of "mesh:enroll:<peer_id>:<challenge_unix_ms>". Required,
+  // and peer_id must be derived from public_key: this is what entitles a
+  // repeated POST /enroll to re-fetch an existing enrollment's biscuit, so
+  // a bootstrap token alone must never satisfy it.
+  int64 challenge_unix_ms = 6;
+  bytes challenge_signature = 7;
+}
+
+// BootstrapEnrollResponse answers POST /enroll and GET /enroll/status.
+// Polling GET /enroll/status requires proof of possession of the key
+// submitted at /enroll: alongside the `peer_id` query parameter, the caller
+// sends the X-Mesh-Challenge-Ts header (unix milliseconds) and the
+// X-Mesh-Challenge-Sig header (unpadded base64url signature over the UTF-8
+// bytes of "mesh:enroll-status:<peer_id>:<ts>").
+message BootstrapEnrollResponse {
+  EnrollmentStatus status = 1;
+  bytes biscuit_token = 2;         // Populated only if APPROVED
+  int32 poll_interval_seconds = 3; // Recommended polling wait time
+  string error_message = 4;
+  bytes control_plane_public_key = 5;   // Populated only if APPROVED
+  repeated string router_addresses = 6; // Populated only if APPROVED
+  google.protobuf.Timestamp expire_time = 7; // Populated only if APPROVED
+}
+
+
+
+enum ServiceType {
+  SERVICE_TYPE_UNSPECIFIED = 0;
+  SERVICE_TYPE_MCP = 1;
+  SERVICE_TYPE_INFERENCE = 2;
+  SERVICE_TYPE_A2A = 3;
+  // A destination outside the mesh, reached through a node that enforces
+  // policy on it. The service name is the destination hostname, so a grant
+  // reads egress://api.github.com and the request fact
+  // service("egress", "api.github.com").
+  SERVICE_TYPE_EGRESS = 4;
+  // An Agent Client Protocol (ACP) service passed through the mesh over
+  // /mesh/acp/1.0.0 (command stdio pass-through) or /libp2p-http (URL backend).
+  // Mesh-internal only; never exposed on external router HTTP ingress.
+  SERVICE_TYPE_ACP = 5;
+}
+
+enum IngressAuthMode {
+  // Defaults to INGRESS_AUTH_MODE_EDGE.
+  INGRESS_AUTH_MODE_UNSPECIFIED = 0;
+  // Router and provider node verify a delegated Mesh Biscuit + mesh policy.
+  INGRESS_AUTH_MODE_EDGE = 1;
+  // Backend authenticates its own requests; requires an explicit PASSTHROUGH
+  // grant on the serving node's PolicyRole.allowed_ingress.
+  INGRESS_AUTH_MODE_PASSTHROUGH = 2;
+}
+
+// ServiceIngress configures external router HTTP ingress for an inbound service
+// (a2a, mcp, or inference). Absent means the service is reachable only inside
+// the mesh.
+message ServiceIngress {
+  // Defaults to INGRESS_AUTH_MODE_EDGE when UNSPECIFIED.
+  IngressAuthMode auth_mode = 1;
+  // Optional caller narrowing in PolicyBinding.members syntax
+  // (e.g. "email:alice@example.com", "email:*@example.com", "group:eng").
+  // Intersected (AND) with mesh Datalog policy: when empty, any caller
+  // authorized by mesh policy for this service may invoke it; when non-empty,
+  // the verified caller must also match at least one entry here. Only allowed
+  // in INGRESS_AUTH_MODE_EDGE.
+  repeated string allow = 2;
+}
+
+message ServiceInfo {
+  ServiceType type = 1;
+  string name = 2;
+  string description = 3;
+  // Optional external ingress exposure for this service.
+  ServiceIngress ingress = 4;
+}
+
+message CommandBackend {
+  repeated string command = 1;
+  map<string, string> env = 2;
+}
+
+message RegisterServiceRequest {
+  ServiceInfo service = 1;
+  oneof backend {
+    string target_url = 2;
+    CommandBackend command = 3;
+  }
+}
+
+message DiscoveredProvider {
+  string peer_id = 1;
+  string local_proxy_url = 2;
+  string srv_name = 3;
+  string srv_description = 4;
+}
+
+message ControlPlaneInfoResponse {
+  string oidc_issuer = 1;
+  string client_id = 2;
+  string audience = 3;
+  // The addresses of every router with a live lease, one multiaddr per
+  // address, each ending in the router's peer ID. The same routers as
+  // routers, flattened; kept for members that only need something to dial.
+  repeated string router_addresses = 4;
+  // The complete set of currently banned peer IDs. Consumers reconcile their
+  // local blocklist against this list rather than merging into it, so that a
+  // peer the control plane no longer bans is unbanned everywhere without
+  // needing an event of its own. MeshEvent_BANNED stays the fast path for
+  // sub-second eviction; this is how a node that restarted or was offline
+  // when the event was published catches up.
+  repeated string banned_peer_ids = 5;
+  // Every router with a live lease, with what a member needs to choose
+  // among them: its attested labels, to select or prefer routers by
+  // placement, and its load as of its last lease, to prefer the ones with
+  // room.
+  repeated RouterInfo routers = 6;
+  // How the mesh keeps its directory. Members and routers read these here
+  // and nowhere else, so they agree without configuration of their own; a
+  // control plane that leaves it unset leaves them on the defaults the
+  // api package names.
+  DirectoryParameters directory = 7;
+}
+
+// DirectoryParameters are the settings of the DHT the routers serve, set
+// once per mesh on the control plane (agentmesh-control-plane
+// --dht-replication, --dht-reprovide-interval) and published on /info.
+message DirectoryParameters {
+  // How many routers each record a member announces is placed on, the
+  // closest to its key, besides the router that took the announcement.
+  // Routers read it; a member asks the routers it holds.
+  int32 replication = 1;
+  // How often a member re-announces each service it publishes.
+  google.protobuf.Duration reprovide_interval = 2;
+  // How long a router keeps a record after its last announcement: three
+  // reprovide intervals, so a provider that stopped without unpublishing
+  // leaves within it and two missed announcements do not unlist one that
+  // did not.
+  google.protobuf.Duration record_ttl = 3;
+}
+
+// DirectoryRequest is what a member asks a router it is attached to over
+// /mesh/directory/1.0.0: one request per stream, answered with one
+// DirectoryResponse. The member keeps no DHT of its own; the router keeps
+// its records, places them on the routers closest to each key, and answers
+// a lookup from its own records and those routers'. A router sends the
+// same message to another router to place a member's record, or its
+// withdrawal, on it.
+message DirectoryRequest {
+  oneof request {
+    DirectoryProvide provide = 1;
+    DirectoryFindProviders find_providers = 2;
+    DirectoryFindPeer find_peer = 3;
+    DirectoryWithdraw withdraw = 4;
+  }
+}
+
+// DirectoryProvide announces the sender as a provider of key, reached at
+// addrs. A key is a sha256 multihash: of "mesh:service:<type>[:<name>]" for
+// a service, of "mesh:peer:<peer_id>" for the member itself. A record lives
+// for the mesh's record TTL after its last announcement; announcing it
+// again replaces its addresses. service names the service a record is
+// about, "<type>://<name>", and the router refuses a key that is not that
+// service's by name or by type; a record naming no service is the
+// member's own, under its peer key. provider is set only between routers,
+// by the router that holds the member, and refused from anyone else: a
+// member can only announce itself.
+message DirectoryProvide {
+  bytes key = 1;
+  repeated string addrs = 2;
+  string provider = 3;
+  string service = 4;
+  // Optional external ingress metadata for a named service record. When set,
+  // the router verifies that the provider's credential grants exposing this
+  // service with the requested auth_mode before storing or replicating it.
+  ServiceIngress ingress = 5;
+  // Optional signed read-only documents published under the member's own peer
+  // key (PeerKey), replicated across Kademlia routers and served at
+  // GET/HEAD /ingress/<peer_id>/<path>.
+  SignedIngressDocuments documents = 6;
+}
+
+// DirectoryWithdraw removes the sender's record under key, from the router
+// asked and from the routers closest to the key: what a member sends when
+// it stops a service or leaves the mesh, so that callers do not find it
+// until the record would have expired. provider is as in DirectoryProvide.
+message DirectoryWithdraw {
+  bytes key = 1;
+  string provider = 2;
+}
+
+// DirectoryFindProviders asks for up to limit providers of key.
+message DirectoryFindProviders {
+  bytes key = 1;
+  uint32 limit = 2;
+}
+
+// DirectoryFindPeer asks where peer_id is reached.
+message DirectoryFindPeer {
+  string peer_id = 1;
+}
+
+// DirectoryResponse answers one DirectoryRequest. providers answers
+// find_providers; peer answers find_peer, unset when nobody knows the
+// peer; error is set when the router could not run the request.
+message DirectoryResponse {
+  repeated PeerRecord providers = 1;
+  PeerRecord peer = 2;
+  string error = 3;
+}
+
+// PeerRecord is a peer and the addresses it is reached at, relayed ones
+// included, each ending in its peer ID.
+message PeerRecord {
+  string peer_id = 1;
+  repeated string addrs = 2;
+  // Present on service provider records that opted into external ingress.
+  ServiceIngress ingress = 3;
+  // Present on PeerKey records that publish signed read-only ingress documents.
+  SignedIngressDocuments documents = 4;
+}
+
+// IngressDocument is one read-only static document a member publishes in the
+// mesh directory for external HTTPS serving at GET/HEAD /ingress/<peer_id>/<path>
+// and for offline-verified lookup by other mesh members via FindPeer.
+message IngressDocument {
+  // Relative document path without a leading slash, e.g.
+  // ".well-known/jwks.json", ".well-known/http-message-signatures-directory",
+  // or ".well-known/ucp-profile.json". Must not contain dot segments, control
+  // characters, or collide with a service type prefix (a2a, mcp, inference, egress).
+  string path = 1;
+  // Non-executable media type from the strict allowlist (application/json,
+  // application/*+json, text/plain).
+  string content_type = 2;
+  // Raw document bytes (bounded by api.MaxIngressDocumentBytes).
+  bytes body = 3;
+  // Optional extra response headers from a strict allowlist (signature,
+  // signature-input, content-digest, cache-control), keyed by lowercase name.
+  map<string, string> headers = 4;
+  // Optional router authority (host[:port]) that pre-signed headers in this
+  // document bind to. When non-empty and the serving router's authority differs,
+  // the router strips signature headers and serves the document body safely.
+  string signature_authority = 5;
+}
+
+// IngressDocumentBundle is the canonical payload signed by peer_id's Ed25519
+// libp2p identity key before publication into the Kademlia directory.
+message IngressDocumentBundle {
+  string peer_id = 1;
+  repeated IngressDocument documents = 2;
+  google.protobuf.Timestamp sign_time = 3;
+  google.protobuf.Timestamp expire_time = 4;
+}
+
+// SignedIngressDocuments binds an IngressDocumentBundle cryptographically to
+// its owning peer_id so routers and mesh peers verify authenticity offline
+// with peerID.ExtractPublicKey().
+message SignedIngressDocuments {
+  // Exact serialized IngressDocumentBundle bytes signed by peer_signature.
+  bytes payload = 1;
+  // Signature over "mesh:ingress-docs:" || payload by peer_id's libp2p key.
+  bytes peer_signature = 2;
+}
+
+// RouterInfo is one router as the control plane lists it on /info.
+message RouterInfo {
+  string peer_id = 1;
+  // The router's announced addresses, each ending in its peer ID.
+  repeated string addresses = 2;
+  // The router's labels, the same labels as a node's: declared at
+  // enrollment (agentmesh-router --label), signed by the control plane only
+  // if the router's role allows them (PolicyRole.allowed_labels), and
+  // carried as label() facts in the router's credential. A member selects
+  // routers by the labels listed here, before it connects
+  // (--router-selector, every pair must match) or prefers routers by them
+  // (--router-prefer). They place a router; they grant it nothing.
+  map<string, string> labels = 3;
+  // Connections the router held when it last renewed its lease, and the
+  // number it accepts (its high watermark). A member attaches to the
+  // routers with the most room; connection_limit of zero means unknown.
+  int32 connections = 4;
+  int32 connection_limit = 5;
+  // Base HTTPS/HTTP URL where this router serves external ingress, without a
+  // trailing slash (e.g. "https://bananas.sam-mesh.dev/ingress"). Empty when
+  // external ingress is disabled on this router.
+  string ingress_url = 6;
+}
+
+message RouterLeaseRequest {
+  string peer_id = 1;
+  repeated string addresses = 2;
+  bytes biscuit = 3;
+  repeated string connected_peers = 4;
+  int32 dht_size = 5;
+  // Proof of possession of the router's enrolled key: challenge_unix_ms is
+  // the caller's clock in unix milliseconds and challenge_signature signs
+  // the UTF-8 bytes of "mesh:routers-lease:<peer_id>:<challenge_unix_ms>"
+  // with the key the router enrolled with. Required. The biscuit alone is
+  // not proof: routers hand theirs to every peer they authenticate.
+  int64 challenge_unix_ms = 6;
+  bytes challenge_signature = 7;
+  // How long this lease stays valid. Unset means the control plane's lease
+  // duration. A router may shorten its lease, never lengthen it: on its last
+  // renewal before stopping it sets the time it expects to be away, zero to
+  // be withdrawn at once, so a joiner is not handed a router that is gone
+  // and a router back within that time is still listed.
+  google.protobuf.Duration ttl = 8;
+  // The router's load, listed for it on /info (RouterInfo): its open
+  // inbound connections and the number it accepts.
+  int32 connections = 9;
+  int32 connection_limit = 10;
+  // Optional base URL where this router serves external HTTP ingress.
+  string ingress_url = 11;
+}
+
+message RouterLeaseResponse {
+  bool success = 1;
+  string error = 2;
+  google.protobuf.Timestamp expire_time = 3;
+}
+
+message PolicyRole {
+  string name = 1;
+  repeated string allowed_targets = 2;
+  repeated string allowed_services = 3;
+  repeated string custom_datalog = 4;
+  // Labels a node with this role may declare at enrollment, as "*", "key=*"
+  // or "key=value". A node declares its own labels, so this is what turns a
+  // declaration into something the control plane is willing to sign.
+  repeated string allowed_labels = 5;
+  // HTTP narrowing of allowed_services entries; see HTTPGrant.
+  repeated HTTPGrant http = 6;
+  // Services a member with this role may serve, in the syntax of
+  // allowed_services ("mcp://calc", "inference://*", "*"). A role serves
+  // nothing it is not granted here: a router keeps a member's record only
+  // for a service its credential grants, and a caller sends a request to
+  // a provider it found by name only when the provider's credential does.
+  // An egress destination needs no entry: served_by grants it to the
+  // nodes it selects.
+  repeated string allowed_publish = 7;
+  // Inbound services a member with this role may expose on router HTTP
+  // ingress, together with the permitted IngressAuthModes. Empty denies all
+  // external ingress exposure for this role.
+  repeated IngressGrant allowed_ingress = 8;
+  // Permit a member with this role to publish signed read-only ingress
+  // documents in the mesh directory. An egress destination with
+  // signing.publish_public_key or ingress_documents grants this automatically
+  // to its served_by nodes.
+  bool allow_ingress_documents = 9;
+}
+
+// IngressGrant permits a role to expose matching inbound services on router
+// HTTP ingress under the listed authentication modes.
+message IngressGrant {
+  // Inbound service patterns ("a2a://*", "mcp://calc", "*"). Egress
+  // destinations ("egress://...") cannot be exposed as ingress.
+  repeated string services = 1;
+  // Permitted auth modes. Empty grants ONLY INGRESS_AUTH_MODE_EDGE.
+  repeated IngressAuthMode allowed_auth_modes = 2;
+}
+
+// HTTPGrant narrows one allowed_services entry to HTTP methods and paths.
+// The control plane compiles it into granted_method and granted_path_* facts
+// in the holder's credential and withholds the plain service grant for that
+// entry. The baseline rules derive the service grant only for a request
+// whose method($m) and path($p) facts match, so a request that carries no
+// HTTP method (a tunnel, a non-HTTP stream) does not match a narrowed entry.
+message HTTPGrant {
+  // One of the role's allowed_services entries, written identically.
+  string service = 1;
+  // Methods the holder may use, e.g. "GET", "HEAD". Empty means any method.
+  repeated string methods = 2;
+  // Paths the holder may request, as the backend sees them: "/user" matches
+  // that path only, "/v2/public/*" matches every path under the prefix.
+  // Empty means any path. At least one of methods and paths must be set.
+  repeated string paths = 3;
+}
+
+// EgressDestination is a destination outside the mesh that selected nodes
+// serve as egress://<name>. It is part of the policy document the admin
+// writes; a node receives the destinations that select it at GET /egress
+// and serves them without configuration of its own.
+message EgressDestination {
+  // The destination hostname, lowercase, without a port or a path. It is the
+  // service name in grants (egress://<name>) and the DHT key.
+  string name = 1;
+  // Where the serving node forwards requests. Optional; https://<name> when
+  // empty. Must not carry a credential.
+  string target_url = 2;
+  // Name of the credential the serving node presents upstream, resolved by
+  // the node from its secrets directory. Shorthand for broker.static_secret.
+  // Never a value: secret material does not travel through this API.
+  string credential = 3;
+  // Role names or key=value labels selecting the nodes that serve this
+  // destination. A node matches when any entry names one of its roles or
+  // labels. The control plane also grants the destination to the selected
+  // nodes, so the serving node authorizes local requests with its own
+  // credential; other callers need the grant on their own role.
+  repeated string served_by = 4;
+  // Pluggable credential broker for the destination.
+  CredentialBroker broker = 5;
+  // Content inspection the egress node applies. Destination policy: a TAR
+  // cannot disable it or choose another inspector.
+  Inspection inspection = 6;
+  // HTTP (default): the node terminates TLS, brokers the credential and
+  // inspects. TCP: a named CONNECT tunnel, L4 policy only.
+  EgressMode mode = 7;
+  // TCP mode: destination ports a tunnel may open. Empty denies every tunnel.
+  repeated uint32 ports = 8;
+  // Keep the destination hostname in Host when target_url is an operator
+  // inspection chain that forwards to the real host.
+  bool preserve_host = 9;
+  // Forward X-Mesh-Principal, X-Mesh-Roles and X-Mesh-Task to target_url.
+  // Only for an operator chain; the node strips them for a real destination.
+  bool forward_context = 10;
+  // Outbound RFC 9421 HTTP message signature applied after inspection,
+  // transforms, and credential brokering.
+  HTTPMessageSignature signing = 11;
+  // Stateless declarative request mutations (headers and JSON body fields)
+  // applied after inspection and before credential brokering and RFC 9421
+  // signing, so transforms never see brokered secrets and signatures cover
+  // the rewritten request.
+  repeated EgressTransform transforms = 12;
+  // Read-only JSON/text documents the serving node publishes into the mesh
+  // directory under its peer key (reachable at GET/HEAD /ingress/<peer_id>/<path>).
+  // Templates may reference {{ingress_url}}, {{peer_id}}, {{destination}},
+  // {{key_id}}, {{public_jwk}}, and {{public_jwks}}.
+  repeated EgressIngressDocument ingress_documents = 13;
+}
+
+// HTTPMessageSignature configures generic outbound RFC 9421 HTTP message
+// signing (with optional RFC 9530 Content-Digest and Signature-Agent) on an
+// EgressDestination.
+message HTTPMessageSignature {
+  // File name in the node's --secrets-dir holding one or more PEM-encoded
+  // private keys (ES256 P-256 or Ed25519). Never a key value. The first key
+  // signs outbound requests; all keys publish in JWKS for zero-downtime rotation.
+  string key = 1;
+  // RFC 9421 signature label. Defaults to "sig1".
+  string label = 2;
+  // Disable RFC 9530 Content-Digest (sha-256) on request bodies.
+  // Default false: Content-Digest is computed and covered by default.
+  bool disable_content_digest = 3;
+  // Additional lowercase HTTP header names to cover in the signature when
+  // present on the outbound request (e.g. "ucp-agent", "idempotency-key").
+  // Core always covers @method, @authority, @path, @query, content-digest
+  // (when present), content-type (when present), authorization (when present),
+  // and signature-agent (when present).
+  repeated string extra_headers = 4;
+  // Optional RFC 9421 signature tag (e.g. "web-bot-auth"). Passed verbatim as
+  // the RFC 9421 tag parameter without protocol-specific branching.
+  string tag = 5;
+  // Publish this key's public JWK as signed directory documents
+  // (.well-known/jwks.json and .well-known/http-message-signatures-directory)
+  // reachable at /ingress/<peer_id>/.well-known/... Default false (opt-in).
+  bool publish_public_key = 6;
+  // Optional public key-directory URL emitted in the Signature-Agent header
+  // (<label>="<url>"). Supports the {{ingress_url}} prefix (for example
+  // "{{ingress_url}}/.well-known/http-message-signatures-directory") or an
+  // explicit external URL. When empty, Signature-Agent is not emitted.
+  string key_directory_url = 7;
+  // Maximum request body bytes buffered for transforms and Content-Digest.
+  // Defaults to 4 MiB; larger bodies fail closed with 413.
+  uint32 max_body_bytes = 8;
+}
+
+// EgressTransform is one stateless declarative request mutation applied to an
+// outbound HTTP egress request before credential brokering and signing.
+message EgressTransform {
+  // Optional request filter; when unset, applies to all HTTP requests to this destination.
+  EgressTransformMatch match = 1;
+  // Always set these headers (security-sensitive headers such as Authorization,
+  // Cookie, Host, Signature*, Content-Digest, and X-Mesh-* are rejected).
+  // Values may reference {{ingress_url}}, {{peer_id}}, {{destination}},
+  // {{key_id}}, and {{uuid}}.
+  map<string, string> set_headers = 2;
+  // Set these headers only when absent on the incoming request.
+  map<string, string> default_headers = 3;
+  // Set JSON fields when the request body is a JSON object.
+  repeated EgressJSONMutation set_json = 4;
+}
+
+// EgressTransformMatch selects which requests an EgressTransform applies to.
+message EgressTransformMatch {
+  // HTTP methods (uppercase, e.g. "POST"). Empty matches any method.
+  repeated string methods = 1;
+  // Path prefix (e.g. "/mcp"). Empty matches any path.
+  string path_prefix = 2;
+  // All entries must equal the corresponding string fields in a JSON object
+  // request body (keys are dot-separated object field paths, e.g. "method": "tools/call").
+  map<string, string> json_equals = 3;
+}
+
+// EgressJSONMutation sets one field inside a JSON object request body.
+message EgressJSONMutation {
+  // Object key path segments from root, e.g. ["params", "arguments", "meta", "ucp-agent", "profile"].
+  // Missing intermediate objects are created automatically.
+  repeated string path = 1;
+  // Template value; inserted as a JSON string unless raw_json is true.
+  string value = 2;
+  // When true, the expanded value must be valid JSON and is inserted as structured JSON.
+  bool raw_json = 3;
+  // When true, only sets the field if it is absent or an empty string.
+  bool only_if_absent = 4;
+}
+
+// EgressIngressDocument declares a read-only document that nodes serving this
+// egress destination sign and publish into the mesh directory under their peer key.
+message EgressIngressDocument {
+  // Relative path served at /ingress/<peer_id>/<path> (e.g. ".well-known/ucp-profile.json").
+  string path = 1;
+  // Media type from the strict non-executable allowlist (default "application/json").
+  string content_type = 2;
+  // UTF-8 body template supporting {{ingress_url}}, {{peer_id}}, {{destination}},
+  // {{key_id}}, {{public_jwk}}, and {{public_jwks}}.
+  string body_template = 3;
+  // Optional extra headers from the strict ingress document allowlist.
+  map<string, string> headers = 4;
+}
+
+enum EgressMode {
+  EGRESS_MODE_HTTP = 0;
+  EGRESS_MODE_TCP = 1;
+}
+
+// Inspection lists the inspectors the egress node runs, in order; the first
+// block wins. Inspectors run before the broker injects the destination
+// credential, so a processor never sees it.
+message Inspection {
+  repeated Inspector inspectors = 1;
+}
+
+message Inspector {
+  oneof kind {
+    ModelArmor model_armor = 1;
+    ExtProc ext_proc = 2;
+  }
+}
+
+// ModelArmor calls sanitizeUserPrompt / sanitizeModelResponse directly over
+// HTTPS. Model Armor is reached as an egress destination with an
+// oidc_federation broker, so no credential is stored for it.
+message ModelArmor {
+  // projects/P/locations/L/templates/T. One template per destination; a
+  // destination that needs another template is declared as another
+  // EgressDestination.
+  string template = 1;
+  // BUFFERED: the whole response is inspected before release and may be
+  // rewritten. REQUEST_ONLY: prompts are inspected, responses pass.
+  ResponseInspection response = 2;
+  // Default false: an unreachable Model Armor fails the request.
+  bool fail_open = 3;
+  google.protobuf.Duration timeout = 4;
+}
+
+enum ResponseInspection {
+  RESPONSE_INSPECTION_BUFFERED = 0;
+  RESPONSE_INSPECTION_REQUEST_ONLY = 1;
+}
+
+// ExtProc runs an Envoy external processor (envoy.service.ext_proc.v3
+// ExternalProcessor) over one bidirectional gRPC stream per request. Field
+// names follow Envoy's ext_proc filter configuration so a processor's
+// settings carry over unchanged.
+message ExtProc {
+  // host:port, or unix:/path for a processor on the same host.
+  string target = 1;
+  // Names in the node's secrets directory for mTLS to the processor: the CA
+  // bundle and the client certificate with its key. Never values.
+  string ca = 2;
+  string client_certificate = 3;
+  ExtProcProcessingMode processing_mode = 4;
+  // Let the processor change the mode mid-request (Envoy allow_mode_override).
+  bool allow_mode_override = 5;
+  // Per-message deadline; 200ms when unset, as in Envoy.
+  google.protobuf.Duration message_timeout = 6;
+  // Default false: a processor error fails the request (Envoy failure_mode_allow).
+  bool failure_mode_allow = 7;
+  // Upper bound for BUFFERED and BUFFERED_PARTIAL bodies.
+  uint32 max_buffered_bytes = 8;
+}
+
+message ExtProcProcessingMode {
+  enum HeaderMode {
+    HEADER_MODE_DEFAULT = 0;
+    SEND = 1;
+    SKIP = 2;
+  }
+  enum BodyMode {
+    NONE = 0;
+    STREAMED = 1;
+    BUFFERED = 2;
+    BUFFERED_PARTIAL = 3;
+    FULL_DUPLEX_STREAMED = 4;
+  }
+  HeaderMode request_header_mode = 1;
+  HeaderMode response_header_mode = 2;
+  BodyMode request_body_mode = 3;
+  BodyMode response_body_mode = 4;
+  HeaderMode request_trailer_mode = 5;
+  HeaderMode response_trailer_mode = 6;
+}
+
+message CredentialBroker {
+  oneof kind {
+    // Name of a file in the node's secrets directory ("TOKEN" or "user:pass").
+    string static_secret = 1;
+    OIDCFederation oidc_federation = 2;
+    AWSAssumeRole aws_assume_role = 3;
+    // The node's own platform identity (GKE Workload Identity, instance
+    // metadata). Only for nodes that run inside the provider.
+    PlatformIdentity platform_identity = 4;
+  }
+}
+
+// OIDCFederation exchanges the control plane's JWT at a provider STS.
+message OIDCFederation {
+  // Google: https://sts.googleapis.com/v1/token. Other providers: their RFC 8693 endpoint.
+  string token_endpoint = 1;
+  // The audience the provider expects, e.g. the Google workload or workforce
+  // pool provider resource name. One per destination.
+  string audience = 2;
+  // Optional service account to impersonate when the API does not accept the
+  // federated principal directly (Google iamcredentials.generateAccessToken).
+  string impersonate = 3;
+  // OAuth scopes requested for the destination credential; the TAR may narrow
+  // them further, never widen them.
+  repeated string scopes = 4;
+}
+
+message AWSAssumeRole {
+  string role_arn = 1;
+  // Session policy template; the adapter intersects it with the TAR.
+  string session_policy = 2;
+}
+
+message PlatformIdentity {
+  repeated string scopes = 1;
+}
+
+message PolicyBinding {
+  string role = 1;
+  // Disjunction (OR): caller must match at least one member.
+  repeated string members = 2;
+  // Conjunction (AND): optional verified OIDC JWT claim requirements that must
+  // all hold alongside a matching member (for example {"iss":
+  // "https://idp.example", "device.trust_tier": "high"}). Multiple bindings
+  // may target the same role to express OR-of-AND conditions.
+  map<string, string> claims = 3;
+}
+
+// PolicyConfig is the mesh policy as the operator writes it: roles, bindings,
+// egress destinations, and optional extra OIDC claims to attest. It is the
+// body of POST /policies and the answer of GET /admin/policy, both protojson.
+// Only the control plane reads it, to mint tokens and to render
+// PolicyConfigGetResponse.
+message PolicyConfig {
+  repeated PolicyRole roles = 1;
+  repeated PolicyBinding bindings = 2;
+  repeated EgressDestination egress = 3;
+  // Optional extra verified OIDC JWT claim paths (literal keys or dotted JSON
+  // paths, including "iss") to mint as authority claim(k, v) facts on Biscuits
+  // even when not referenced in any PolicyBinding.claims, for node-local
+  // attenuation, audit provenance, or outbound STS border JWT propagation.
+  repeated string attested_claims = 4;
+  // Optional mesh gateway guardrails pushed to enrolled nodes.
+  GatewayPolicy gateway_policy = 5;
+}
+
+message PolicyConfigGetRequest {}
+
+// PolicyConfigGetResponse answers GET /policies for a mesh member holding a
+// biscuit. It carries the policy only as Datalog text: this is the contract
+// every member evaluates, and none derives rules from roles and bindings.
+message PolicyConfigGetResponse {
+  // One rule per entry, rendered by the control plane with api.BuildPolicyRules.
+  repeated string datalog_rules = 1;
+  // Optional mesh gateway guardrails when configured in PolicyConfig.
+  GatewayPolicy gateway_policy = 2;
+}
+
+message PolicyConfigUpdateResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+message EgressAssignmentsRequest {}
+
+// EgressAssignmentsResponse answers GET /egress for a mesh member holding a
+// biscuit: the destinations whose served_by selects that node. It is a
+// separate endpoint from GET /policies so that a node predating it keeps
+// syncing rules unchanged.
+message EgressAssignmentsResponse {
+  repeated EgressDestination egress = 1;
+}
+
+message KeysResponse {
+  repeated bytes public_keys = 1;
+  // When the set was signed; receivers reject responses outside a short
+  // freshness window so a captured set cannot be replayed.
+  google.protobuf.Timestamp sign_time = 2;
+  // One ed25519 signature per entry of public_keys, by that key, over the
+  // deterministic encoding of this message with signatures cleared. A
+  // receiver trusting any key still valid on the control plane can verify
+  // the whole set (see api.VerifyKeysResponse).
+  repeated bytes signatures = 3;
+}
+
+message TokenRefreshRequest {
+  // Signature with the node key over the UTF-8 bytes of
+  // "mesh:refresh:<peer_id>:<challenge_unix_ms>", where peer_id is the one
+  // bound in the presented biscuit. Peer- and endpoint-bound so a captured
+  // signature verifies nowhere else.
+  bytes challenge_signature = 1;
+  // The caller's clock in unix milliseconds, the number in the signed text.
+  // Must be within the control plane's freshness window.
+  int64 challenge_unix_ms = 2;
+  // The caller's peer ID. Optional: the control plane normally reads it
+  // from the verified biscuit. It is consulted only when the biscuit's
+  // signing key has been retired, so the biscuit cannot be verified: the
+  // control plane then looks up the enrolled node record by this ID and,
+  // if the node was opted in to autonomous recovery, accepts the request
+  // when the presented biscuit is byte-identical to the last one it
+  // issued and the challenge verifies against the stored public key.
+  string peer_id = 3;
+  // Optional fresh platform JWT for an OIDC-enrolled node. When set, the
+  // control plane verifies the JWT, confirms that iss|sub matches the
+  // stored enrollment's identity, and renews the stored claims and session
+  // expiry in place before minting the refreshed biscuit.
+  string jwt = 4;
+}
+
+message TokenRefreshResponse {
+  bytes biscuit_token = 1;
+  google.protobuf.Timestamp expire_time = 2;
+  string error_message = 3;
+}
+
+// NodeCatalogReport is the body of POST /nodes/catalog: a node's
+// self-reported list of locally registered services. The reporting peer is
+// taken from the presented biscuit, never from the body, so a node can only
+// ever describe itself. Display-only; carries no authorization weight.
+message NodeCatalogReport {
+  repeated ServiceInfo services = 1;
+}
+
+message TokenRevokeRequest {
+  string peer_id = 1;
+}
+
+message TokenRevokeResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+// ============================================================================
+// Operator plane
+// ============================================================================
+//
+// What the console and admin CLIs exchange with the control plane on
+// /admin/* and /user/*: protojson of these messages with proto field names,
+// unknown fields rejected. Credentials and key material never appear here:
+// an enrollment request's public key and minted biscuit, an enrolled node's
+// biscuit and a token's hash stay in the store.
+
+// BootstrapTokenCreateRequest is the body of POST /admin/bootstrap-tokens
+// (admin bearer) and POST /user/bootstrap-tokens (mesh user).
+message BootstrapTokenCreateRequest {
+  // Role the token enrolls into, e.g. "mesh:role:node". Required on the admin
+  // endpoint; the user endpoint defaults it to "mesh:role:node".
+  string role = 1;
+  // User the token is issued on behalf of. Honored by the user endpoint
+  // only, and only for admins; defaults to the caller.
+  string owner_id = 2;
+  // How long the token stays valid; unset or non-positive means 24.
+  int32 ttl_hours = 3;
+  // How many enrollments the token admits; unset or non-positive means 1.
+  int32 max_usages = 4;
+  // Free-form operator note stored with the token.
+  string description = 5;
+  // Copied onto every node the token enrolls: such a node may still refresh
+  // its credential after the control plane's signing key rotated past its
+  // grace period, on proof of possession of its own key alone. Admin-only,
+  // because a node that can always recover holds a credential that never
+  // expires.
+  bool autonomous_recovery = 6;
+  // Copied onto every node the token enrolls: such a node is forgotten
+  // soon after it falls silent (the control plane's
+  // --ephemeral-node-retention, an hour by default) instead of being kept
+  // for --node-retention. For members that come and go: a fleet in a scale
+  // test, a probe, a CI job.
+  bool ephemeral = 7;
+}
+
+// BootstrapTokenCreateResponse is returned (201) when a token is minted.
+// token is the plaintext and is shown exactly once; the control plane keeps
+// only its hash, which is also the id.
+message BootstrapTokenCreateResponse {
+  string id = 1;
+  string token = 2;
+  string role = 3;
+  string owner_id = 4;
+  google.protobuf.Timestamp expire_time = 5;
+}
+
+// BootstrapToken is a minted token as operators list it.
+message BootstrapToken {
+  string id = 1;
+  string role = 2;
+  string owner_id = 3;
+  int32 max_usages = 4;
+  int32 usages_count = 5;
+  string description = 6;
+  google.protobuf.Timestamp create_time = 7;
+  google.protobuf.Timestamp expire_time = 8;
+  // Set when an operator revoked the token, which is distinct from expiry
+  // or exhausted usages. Unset means never revoked.
+  google.protobuf.Timestamp revoke_time = 9;
+  bool autonomous_recovery = 10;
+  bool ephemeral = 11;
+}
+
+message BootstrapTokenListResponse {
+  repeated BootstrapToken tokens = 1;
+}
+
+// EnrollmentRequest is a bootstrap enrollment awaiting or past an operator
+// decision (see BootstrapEnrollRequest).
+message EnrollmentRequest {
+  string id = 1;
+  string peer_id = 2;
+  // The bootstrap token the request was made with.
+  string token_id = 3;
+  EnrollmentStatus status = 4;
+  // Labels the node declared; approval attests them into its biscuit.
+  map<string, string> labels = 5;
+  google.protobuf.Timestamp create_time = 6;
+  // Unset while the request is pending.
+  google.protobuf.Timestamp resolve_time = 7;
+  string resolved_by = 8;
+}
+
+message EnrollmentRequestListResponse {
+  repeated EnrollmentRequest requests = 1;
+}
+
+// User is a human identity known to the mesh.
+message User {
+  // The identity provider's subject.
+  string id = 1;
+  string issuer = 2;
+  string email = 3;
+  // "admin" or "user".
+  string role = 4;
+  google.protobuf.Timestamp create_time = 5;
+}
+
+// EnrolledNode is a member's enrollment record without its credential.
+message EnrolledNode {
+  string peer_id = 1;
+  string role = 2;
+  // How the node enrolled, e.g. "oidc" or "bootstrap".
+  string enrollment_type = 3;
+  // The identity provider's claims as stored at enrollment. Admin-only.
+  string claims_json = 4;
+  string owner_id = 5;
+  map<string, string> labels = 6;
+  google.protobuf.Timestamp enroll_time = 7;
+  // When the enrollment session ends; unset means it does not expire.
+  google.protobuf.Timestamp expire_time = 8;
+  bool banned = 9;
+  bool autonomous_recovery = 10;
+  // The node was enrolled by an ephemeral token and is forgotten soon after
+  // it falls silent.
+  bool ephemeral = 11;
+}
+
+// RouterLease is a router's current registration with the control plane.
+message RouterLease {
+  string peer_id = 1;
+  // Multiaddrs, `/p2p/<peer id>` suffixed.
+  repeated string addresses = 2;
+  google.protobuf.Timestamp last_renewal_time = 3;
+  google.protobuf.Timestamp expire_time = 4;
+  repeated string connected_peers = 5;
+  int32 dht_size = 6;
+  string ingress_url = 7;
+}
+
+// NodeServices is the services one node last reported (see
+// NodeCatalogReport).
+message NodeServices {
+  repeated ServiceInfo services = 1;
+  google.protobuf.Timestamp report_time = 2;
+}
+
+// AdminStatusResponse answers GET /admin/status: everything the console
+// shows an administrator, except expired nodes (see GET /user/nodes).
+message AdminStatusResponse {
+  repeated User users = 1;
+  repeated RouterLease active_routers = 2;
+  repeated EnrolledNode enrolled_nodes = 3;
+  repeated EnrollmentRequest enrollment_requests = 4;
+  repeated BootstrapToken bootstrap_tokens = 5;
+  PolicyConfig policy = 6;
+  // Keyed by the reporting node's peer ID; admitted nodes only.
+  map<string, NodeServices> node_catalog = 7;
+}
+
+// UserStatusResponse answers GET /user/status: the caller and what it owns,
+// except expired nodes (see GET /user/nodes). The router fleet and the mesh
+// policy describe the whole mesh and are set for an administrator only.
+message UserStatusResponse {
+  User user = 1;
+  repeated EnrolledNode enrolled_nodes = 2;
+  repeated BootstrapToken bootstrap_tokens = 3;
+  repeated RouterLease active_routers = 4;
+  PolicyConfig policy = 5;
+}
+
+// NodeListResponse answers GET /user/nodes: enrolled nodes, newest enrollment
+// first, page_size (default 50, at most 200) at a time. state (admitted,
+// expired or banned, repeatable) and role narrow the list. An administrator
+// sees every owner's nodes and may pick one with owner_id; a user sees its own.
+message NodeListResponse {
+  repeated EnrolledNode nodes = 1;
+  // Pass as page_token for the next page; empty on the last page.
+  string next_page_token = 2;
+}
+
+// ============================================================================
+// Identity Evidence API
+// ============================================================================
+//
+// Read-only owner/control-plane material served by the node sidecar on
+// GET /mesh/identity and GET /mesh/peer/{peer_id}/evidence. Only reachable
+// over the filesystem-protected Unix socket or verified mTLS. A 200 asserts
+// the node verified the biscuit, its PeerID binding, and revocation state at
+// check_time; independent verifiers recompute from the raw biscuit and keys.
+
+message IdentityEvidenceResponse {
+  string peer_id = 1;
+  bytes biscuit = 2;
+  google.protobuf.Timestamp biscuit_expire_time = 3;
+  string control_plane_url = 4;
+  repeated bytes trusted_control_plane_keys = 5; // Ed25519 SPKI DER
+  google.protobuf.Timestamp check_time = 6;
+}
+
+message PeerEvidenceResponse {
+  string peer_id = 1;
+  bytes biscuit = 2;
+  bytes verifying_key = 3; // Ed25519 SPKI DER, member of the trusted set
+  repeated string roles = 4;
+  map<string, string> labels = 5;
+  google.protobuf.Timestamp expire_time = 6;
+  repeated string revocation_ids = 7; // hex
+  google.protobuf.Timestamp check_time = 8;
+}
+
+// ============================================================================
+// Member state
+// ============================================================================
+//
+// What a member keeps between runs besides its private key, in one message
+// every implementation persists. The private key is the libp2p crypto.proto
+// PrivateKey encoding. The SDKs keep both in a state directory as
+// `identity.key` and `credential.json` (protojson of MemberCredential with
+// proto field names, unknown fields rejected); agentmesh-node keeps both in its
+// database. `agentmesh-node state export` and `agentmesh-node state import` move a
+// member between the two, so an identity enrolled by one implementation
+// runs under another.
+
+message MemberCredential {
+  // Base URL of the control plane that minted the biscuit.
+  string control_plane_url = 1;
+  // The member's biscuit.
+  bytes biscuit = 2;
+  // When the biscuit expires.
+  google.protobuf.Timestamp expire_time = 3;
+  // Control plane signing keys trusted now; a rotation keeps several valid.
+  repeated TrustedSigningKey trusted_keys = 4;
+  // The keys trusted when the biscuit was issued. A key trusted now that is
+  // absent here means a rotation happened since: the biscuit is signed by a
+  // retiring key and must be refreshed before that key leaves its grace
+  // period.
+  repeated bytes issued_under_keys = 5;
+  // Router multiaddrs, `/p2p/<peer id>` suffixed.
+  repeated string router_addresses = 6;
+  // The session that renews an identity enrolled through the mesh's
+  // identity provider. Unset for a member enrolled with a bootstrap token.
+  OIDCSession oidc_session = 7;
+}
+
+message TrustedSigningKey {
+  // Raw ed25519 public key.
+  bytes public_key = 1;
+  // When the control plane last vouched for the key: the last /keys answer
+  // that listed it, or the enrollment or rotation event that announced it. A
+  // member that prunes drops a key a grace period after this, unless no key
+  // has a later time; unset means unknown and is read as now.
+  google.protobuf.Timestamp receive_time = 2;
+}
+
+message OIDCSession {
+  string issuer = 1;
+  string client_id = 2;
+  string audience = 3;
+  string refresh_token = 4;
+}
+
+// ============================================================================
+// Task-Scoped Authorization (TAR)
+// ============================================================================
+
+// TaskAuthorizationRule narrows a credential's authority for a specific task or
+// sub-agent hop. Across multiple appended blocks (1..k), semantics are strict
+// set intersection (logical AND): a request is permitted only if it is allowed
+// by the standing mesh policy AND is before every block's expire_time AND
+// matches at least one TaskRule in EVERY appended TaskAuthorizationRule block.
+message TaskAuthorizationRule {
+  string name = 1;
+  string display_name = 2;
+  // Positive allow-list of rules for this hop. Empty rules list denies everything.
+  repeated TaskRule rules = 3;
+  // Optional shorter expiration for this task hop. Effective token expiry is
+  // the minimum across the authority block's expiration() fact and every
+  // appended block's expire_time.
+  google.protobuf.Timestamp expire_time = 4;
+}
+
+message TaskRule {
+  string description = 1;
+
+  // Allowed mesh services (e.g., "mcp://bigquery", "inference://gemini.*",
+  // "egress://bigquery.googleapis.com"). Uses the dot-anchored grammar of
+  // api.ValidateServiceFormat ("*", "<type>://*", "<type>://*.<suffix>",
+  // "<type>://<prefix>.*", "<type>://<exact>"). Required (non-empty).
+  repeated string allowed_services = 2;
+
+  // Optional operation-level allow-list. If set, the request must also match
+  // the specified MCP tools, HTTP methods/paths, or cloud permissions.
+  TaskOperation operation = 3;
+
+  // Optional allowed upstream resource names (e.g. CRM resource prefixes
+  // "//bigquery.googleapis.com/projects/my-proj/datasets/sales_2026").
+  // Opaque to the wire PEP; consumed by CloudTokenExchanger at egress.
+  repeated string allowed_resources = 4;
+}
+
+message TaskOperation {
+  // Allowed MCP tool names (enforced by the PEP on mcp:// tools/call).
+  repeated string allowed_tools = 1;
+  // Allowed HTTP methods (e.g. ["GET", "POST"]), validated with httpMethodSyntax.
+  repeated string allowed_methods = 2;
+  // Allowed HTTP path patterns ("/exact" or "/prefix/*"), validated with
+  // validateHTTPGrantPath.
+  repeated string allowed_paths = 3;
+  // Allowed cloud IAM permissions (e.g. "bigquery.googleapis.com/datasets.get").
+  // Opaque to the wire PEP; consumed by CloudTokenExchanger at egress.
+  repeated string allowed_permissions = 4;
+}
+
+// ============================================================================
+// Stateless Token Exchange & Border STS (Two-Token Model)
+// ============================================================================
+
+// TokenExchangeRequest is the body of POST /token/exchange on the control
+// plane: an enrolled agentmesh-node (authenticated via its own Biscuit in
+// Authorization: Bearer and proof of possession below) exchanges a caller's
+// platform JWT (OIDC ID token, K8s projected SA JWT, or SPIFFE JWT-SVID) into
+// a short-lived Delegated Session Biscuit bound to the calling node's
+// transport channel (client_peer_id + actor_node, without node()).
+message TokenExchangeRequest {
+  // The subject's platform JWT to verify against the control plane's OIDC
+  // providers and allowed audiences.
+  string subject_token = 1;
+  // Optional initial task narrowing to append as block 1 on the minted
+  // Biscuit.
+  TaskAuthorizationRule task_rule = 2;
+  // If true, the minted Biscuit is sealed (b.Seal()) before returning so
+  // downstream holders cannot append further blocks.
+  bool seal = 3;
+  // Proof of possession of the calling node's enrolled key:
+  // challenge_unix_ms is the caller's clock in unix milliseconds and
+  // challenge_signature signs the UTF-8 bytes of
+  // "mesh:token-exchange:<peer_id>:<challenge_unix_ms>".
+  int64 challenge_unix_ms = 4;
+  bytes challenge_signature = 5;
+}
+
+message TokenExchangeResponse {
+  bytes biscuit_token = 1;
+  google.protobuf.Timestamp expire_time = 2;
+  repeated string roles = 3;
+  string subject = 4;
+}
+
+// STSTokenRequest is the body of POST /sts/token on the control plane: an
+// enrolled egress agentmesh-node asks the control plane (acting as OIDC issuer) to
+// verify a caller's Biscuit and TaskAuthorizationRule chain for an egress
+// destination and mint a short-lived ES256 border JWT for cloud STS federation.
+message STSTokenRequest {
+  // The caller's Biscuit token (authority block + any tar_block chain).
+  bytes biscuit = 1;
+  // The egress destination hostname (e.g. "bigquery.googleapis.com").
+  string destination = 2;
+  // Optional explicit audience for the border JWT when not derived from the
+  // destination's broker configuration.
+  string audience = 3;
+  // Proof of possession of the calling egress node's enrolled key:
+  // challenge_unix_ms is the caller's clock in unix milliseconds and
+  // challenge_signature signs the UTF-8 bytes of
+  // "mesh:sts-token:<peer_id>:<challenge_unix_ms>".
+  int64 challenge_unix_ms = 4;
+  bytes challenge_signature = 5;
+}
+
+message STSTokenResponse {
+  string jwt = 1;
+  google.protobuf.Timestamp expire_time = 2;
+  string subject = 3;
+  repeated string roles = 4;
+  string task_name = 5;
+}
+
+// RevocationsResponse answers GET /revocations on the control plane: the set of
+// revoked Biscuit authority revocation IDs (hex-encoded RevocationIds()[0]) and
+// banned peer IDs.
+message RevocationsResponse {
+  repeated string revocation_ids = 1;
+  repeated string banned_peer_ids = 2;
+}
+
+// ============================================================================
+// Local-First Multi-Protocol Gateway & Operator Plane
+// ============================================================================
+
+// GatewayMode names the active data trust boundary for an agentmesh-node
+// gateway session or default route.
+enum GatewayMode {
+  GATEWAY_MODE_UNSPECIFIED = 0;
+  // Direct cloud providers (API key or OAuth passthrough) and on-device models.
+  GATEWAY_MODE_PUBLIC = 1;
+  // Attested Agent Mesh peers and private cloud backends (Vertex, Bedrock, Azure) only.
+  GATEWAY_MODE_MESH = 2;
+  // Private mesh/cloud and public providers active concurrently with strict
+  // trust-zone isolation and no silent private-to-public failover.
+  GATEWAY_MODE_BOTH = 3;
+  // Loopback on-device models only; zero external network or mesh egress.
+  GATEWAY_MODE_OFFLINE = 4;
+}
+
+// RoutePreference controls provider ordering when GatewayMode is BOTH.
+enum RoutePreference {
+  ROUTE_PREFERENCE_UNSPECIFIED = 0;
+  ROUTE_PREFERENCE_MESH_FIRST = 1;
+  ROUTE_PREFERENCE_PUBLIC_FIRST = 2;
+}
+
+// GatewayPolicy carries optional mesh gateway guardrails pushed from the
+// control plane in PolicyConfigGetResponse. All constraints only tighten local rules.
+message GatewayPolicy {
+  // When set, nodes may not switch to a looser mode (for example MESH
+  // forbids PUBLIC and BOTH).
+  GatewayMode locked_mode = 1;
+  // Hard egress label floor AND-merged with any local egress.require_labels.
+  map<string, string> mandatory_egress_floor = 2;
+  // Prevents operators or scripts from detaching the node from the mesh.
+  bool forbid_mesh_detach = 3;
+  // Rejects direct static API keys for private providers; requires OIDC/mesh/ADC.
+  bool forbid_static_local_api_keys = 4;
+  // Forces private inference through attested mesh inference/egress peers only.
+  bool require_inspected_inference = 5;
+  // Upper bound on ephemeral wrap session token lifetimes.
+  google.protobuf.Duration max_session_ttl = 6;
+}
+
+message GatewayProviderStatus {
+  string name = 1;
+  // Wire dialect: openai-chat, openai-responses, anthropic, gemini.
+  string protocol = 2;
+  // Transport/auth backend: direct, vertex, bedrock, azure, mesh.
+  string backend = 3;
+  // Trust zone: private, public, on-device.
+  string trust_zone = 4;
+  bool healthy = 5;
+  repeated string models = 6;
+  map<string, string> labels = 7;
+}
+
+message GatewayWrapSessionInfo {
+  string session_id = 1;
+  string client = 2;
+  string cwd = 3;
+  GatewayMode mode = 4;
+  string pinned_provider = 5;
+  string pinned_model = 6;
+  google.protobuf.Timestamp create_time = 7;
+  google.protobuf.Timestamp expire_time = 8;
+}
+
+message GatewayStatusResponse {
+  GatewayMode mode = 1;
+  RoutePreference preference = 2;
+  bool org_locked = 3;
+  GatewayPolicy effective_policy = 4;
+  bool mesh_attached = 5;
+  bool mesh_connected = 6;
+  string peer_id = 7;
+  string control_plane_url = 8;
+  string active_provider = 9;
+  string active_model = 10;
+  string last_served_backend = 11;
+  string last_served_model = 12;
+  bool last_remapped = 13;
+  bool last_translated = 14;
+  repeated GatewayProviderStatus providers = 15;
+  int32 mesh_model_count = 16;
+  repeated GatewayWrapSessionInfo sessions = 17;
+  string ui_url = 18;
+}
+
+message SetGatewayRouteRequest {
+  GatewayMode mode = 1;
+  RoutePreference preference = 2;
+  // Empty updates the node default; non-empty updates one active wrap session.
+  string session_id = 3;
+  string active_provider = 4;
+  string active_model = 5;
+  bool clear_override = 6;
+}
+
+message GatewayMeshAttachRequest {
+  string control_plane_url = 1;
+  string jwt = 2;
+  string bootstrap_token = 3;
+  // Defaults to GATEWAY_MODE_MESH (fail-closed) when unspecified.
+  GatewayMode initial_mode = 4;
+  OIDCSession oidc_session = 5;
+}
+
+message GatewayUsageBucket {
+  string key = 1;
+  string trust_zone = 2;
+  int64 requests = 3;
+  int64 errors = 4;
+  int64 blocked = 5;
+  int64 failovers = 6;
+  int64 translations = 7;
+  int64 input_tokens = 8;
+  int64 output_tokens = 9;
+  int64 cache_read_tokens = 10;
+  int64 cache_creation_tokens = 11;
+  int64 reasoning_tokens = 12;
+  double estimated_cost_usd = 13;
+  double estimated_saved_usd = 14;
+  double avg_ttft_ms = 15;
+  double avg_duration_ms = 16;
+}
+
+message GatewayStatsResponse {
+  google.protobuf.Timestamp start_time = 1;
+  google.protobuf.Timestamp end_time = 2;
+  GatewayUsageBucket totals = 3;
+  string group_by = 4;
+  repeated GatewayUsageBucket buckets = 5;
+  map<string, GatewayUsageBucket> by_trust_zone = 6;
+}
+
+message CreateWrapSessionRequest {
+  string client = 1;
+  string cwd = 2;
+  int32 pid = 3;
+  GatewayMode mode = 4;
+  string pinned_provider = 5;
+  string pinned_model = 6;
+  bool enable_proxy = 7;
+  bool allow_public_override = 8;
+  // Restrict local /mcp endpoint to read-only gateway observability tools
+  // (hiding remote mesh tools like call_remote_tool from wrapped agents).
+  bool restrict_remote_mcp = 9;
+}
+
+message CreateWrapSessionResponse {
+  string session_id = 1;
+  string llm_token = 2;
+  string proxy_token = 3;
+  GatewayMode effective_mode = 4;
+  google.protobuf.Timestamp expire_time = 5;
+}
+
+message BindWrapSessionPIDRequest {
+  int32 pid = 1;
+}
+
+message GatewayVisibleModelsResponse {
+  GatewayMode mode = 1;
+  repeated string models = 2;
+}
+
+message GatewayRecentEvent {
+  google.protobuf.Timestamp event_time = 1;
+  string request_id = 2;
+  string session_id = 3;
+  string client = 4;
+  string trust_zone = 5;
+  string provider = 6;
+  string requested_model = 7;
+  string served_model = 8;
+  string ingress_protocol = 9;
+  string upstream_protocol = 10;
+  bool translated = 11;
+  int64 input_tokens = 12;
+  int64 output_tokens = 13;
+  int64 cache_read_tokens = 14;
+  double estimated_cost_usd = 15;
+  double estimated_saved_usd = 16;
+  int64 ttft_ms = 17;
+  int64 duration_ms = 18;
+  int32 http_status = 19;
+  string decision = 20;
+  string error_code = 21;
+}
+
+message GatewayRecentEventsResponse {
+  repeated GatewayRecentEvent events = 1;
+}
+
+message GatewayUISessionResponse {
+  string token = 1;
+  string url = 2;
+  google.protobuf.Timestamp expire_time = 3;
+}
+
+// ============================================================================
+// Local Operator-Socket ACP Control Messages (operator.sock only; never on mesh)
+// ============================================================================
+
+message ACPOperatorSessionSummary {
+  string session_id = 1;
+  string agent_id = 2;
+  string cwd = 3;
+  string status = 4;
+  int32 pending_permissions = 5;
+  uint64 last_seq = 6;
+}
+
+message ACPOperatorServiceInfo {
+  string service_name = 1;
+  string peer_id = 2;
+  repeated string allowed_roots = 3;
+  repeated string detected_agents = 4;
+  repeated ACPOperatorSessionSummary sessions = 5;
+}
+
+message ACPServeRequest {
+  string service_name = 1;
+  string dir = 2;
+  repeated string agents = 3;
+  GatewayMode gateway_mode = 4;
+  string ntfy_url = 5;
+  string ntfy_token_path = 6;
+  bool require_pair_code = 7;
+  bool allow_remote_mcp_tools = 8;
+}
+
+message ACPServeResponse {
+  string service_name = 1;
+  string peer_id = 2;
+  ACPOperatorServiceInfo info = 3;
+}
+
+message ACPPairRequest {
+  string service_name = 1;
+  string session_id = 2;
+  bool require_pair_code = 3;
+  int32 ttl_seconds = 4;
+  string webapp_url = 5;
+}
+
+message ACPPairResponse {
+  string service_name = 1;
+  string peer_id = 2;
+  string control_plane_url = 3;
+  string session_id = 4;
+  string pair_code = 5;
+  string deep_link_url = 6;
+  google.protobuf.Timestamp expire_time = 7;
+}
+
+message ACPStatusResponse {
+  bool enabled = 1;
+  repeated ACPOperatorServiceInfo services = 2;
+}
+
+
+

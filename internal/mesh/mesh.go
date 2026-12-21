@@ -50,11 +50,50 @@ type Status struct {
 	PeerID           string `json:"peer_id,omitempty"`
 	ServiceName      string `json:"service_name,omitempty"`
 	A2AURL           string `json:"a2a_url,omitempty"`
+	MCPService       string `json:"mcp_service_name,omitempty"`
+	MCPURL           string `json:"mcp_url,omitempty"`
+	MCPError         string `json:"mcp_error,omitempty"`
 	ControlPlaneURL  string `json:"control_plane_url,omitempty"`
 	Routers          int    `json:"routers"`
 	CredentialExpiry string `json:"credential_expiry,omitempty"`
 	CredentialLapsed bool   `json:"credential_lapsed,omitempty"`
 	Error            string `json:"error,omitempty"`
+}
+
+// MCPPublisher describes the panel's own MCP endpoint, published on the mesh
+// as mcp://<service_name>-mcp. TargetURL is the Streamable HTTP endpoint
+// (normally http://127.0.0.1:<port>/mcp), Token supplies the bearer token the
+// MCP server requires, and Enabled reports whether publishing is allowed (the
+// same "MCP Server" switch that gates the panel endpoint). When Token or
+// Enabled is nil the corresponding check is skipped.
+type MCPPublisher struct {
+	TargetURL string
+	Token     func() string
+	Enabled   func() bool
+}
+
+// MCPServiceName is the mesh service name of the MCP endpoint derived from the
+// A2A service name (one name cannot serve two service types on a mesh node, so
+// the MCP service gets its own "-mcp" suffix).
+func MCPServiceName(serviceName string) string {
+	base := strings.TrimRight(strings.TrimSpace(serviceName), ".-")
+	if base == "" {
+		base = "opsmini"
+	}
+	return base + "-mcp"
+}
+
+// LocalPanelMCPURL returns the URL of the panel's /mcp endpoint as reachable
+// from the same process, given the panel listen host and port.
+func LocalPanelMCPURL(host string, port int) string {
+	h := strings.TrimSpace(host)
+	if h == "" || h == "0.0.0.0" || h == "::" || h == "[::]" {
+		h = "127.0.0.1"
+	}
+	if strings.Contains(h, ":") && !strings.HasPrefix(h, "[") {
+		h = "[" + h + "]"
+	}
+	return fmt.Sprintf("http://%s:%d/mcp", h, port)
 }
 
 // StateDirName is the directory under the panel data dir holding identity.key
@@ -67,21 +106,35 @@ type Runtime struct {
 	exec    Executor
 	dataDir string
 
+	// mcp describes the panel's MCP endpoint to publish. Zero value = do not
+	// publish mcp:// (A2A only). Set once before Apply via SetMCP.
+	mcp MCPPublisher
+
 	mu       sync.Mutex
 	gen      int
 	cancel   context.CancelFunc
 	srv      *meshnet.Server
 	ep       *meshnet.Endpoints
+	mcpEp    *meshnet.MCPEndpoint
 	httpSrv  *http.Server
 	starting bool
 	enr      Enrollment
 	lastErr  string
+	mcpErr   string
 }
 
 // New creates a Runtime. dataDir is the panel data directory (the state lives
 // in <dataDir>/mesh).
 func New(dataDir string, exec Executor) *Runtime {
 	return &Runtime{dataDir: dataDir, exec: exec}
+}
+
+// SetMCP configures the MCP endpoint to publish as mcp://<name>-mcp alongside
+// the A2A service. Call before Apply (the mesh lifecycle reads it when joining).
+func (r *Runtime) SetMCP(p MCPPublisher) {
+	r.mu.Lock()
+	r.mcp = p
+	r.mu.Unlock()
 }
 
 // StateDir returns the directory holding identity.key / credential.json.
@@ -171,6 +224,12 @@ func (r *Runtime) stopLocked() {
 		_ = r.httpSrv.Close()
 		r.httpSrv = nil
 	}
+	if r.mcpEp != nil {
+		if r.mcpEp.Close != nil {
+			_ = r.mcpEp.Close()
+		}
+		r.mcpEp = nil
+	}
 	if r.ep != nil {
 		if r.ep.Close != nil {
 			_ = r.ep.Close()
@@ -182,6 +241,7 @@ func (r *Runtime) stopLocked() {
 		r.srv = nil
 	}
 	r.starting = false
+	r.mcpErr = ""
 }
 
 func sameEnrollment(a, b Enrollment) bool {
@@ -260,6 +320,39 @@ func (r *Runtime) run(gen int, enr Enrollment) {
 		return
 	}
 
+	// MCP（mcp://<service>-mcp）：把面板自己的 /mcp 端点发布到网格，调用方经
+	// 网格原生 MCP 流或 HTTP 路由到达，由本机 MCP Server 原有鉴权与风险策略处理
+	// （高危工具默认不暴露）。附加能力：未启用或发布失败不影响 A2A，原因记入状态。
+	var mcpEP *meshnet.MCPEndpoint
+	mcpErrMsg := ""
+	r.mu.Lock()
+	mcpPub := r.mcp
+	r.mu.Unlock()
+	if strings.TrimSpace(mcpPub.TargetURL) != "" {
+		if mcpPub.Enabled != nil && !mcpPub.Enabled() {
+			log.Printf("mesh: 面板 MCP Server 未启用，跳过发布 mcp://%s", MCPServiceName(serviceName))
+		} else {
+			tok := ""
+			if mcpPub.Token != nil {
+				tok = mcpPub.Token()
+			}
+			mcpName := MCPServiceName(serviceName)
+			pubEP, mErr := serv.ListenMCP(ctx, meshnet.MCPOptions{
+				Name:        mcpName,
+				Description: "OpsMini MCP 工具集（" + hostnameOr(serviceName) + "）",
+				TargetURL:   mcpPub.TargetURL,
+				BearerToken: tok,
+			})
+			if mErr != nil {
+				mcpErrMsg = mErr.Error()
+				log.Printf("mesh: 发布 MCP 服务 mcp://%s 失败：%v", mcpName, mErr)
+			} else {
+				mcpEP = pubEP
+				log.Printf("mesh: published MCP service mcp://%s", mcpName)
+			}
+		}
+	}
+
 	mux := r.handler(serv, ep, serviceName)
 	httpSrv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
@@ -268,6 +361,9 @@ func (r *Runtime) run(gen int, enr Enrollment) {
 	if r.gen != gen {
 		r.mu.Unlock()
 		cancel()
+		if mcpEP != nil && mcpEP.Close != nil {
+			_ = mcpEP.Close()
+		}
 		if ep.Close != nil {
 			_ = ep.Close()
 		}
@@ -276,6 +372,8 @@ func (r *Runtime) run(gen int, enr Enrollment) {
 	}
 	r.srv = serv
 	r.ep = ep
+	r.mcpEp = mcpEP
+	r.mcpErr = mcpErrMsg
 	r.httpSrv = httpSrv
 	r.cancel = cancel
 	r.starting = false
@@ -388,11 +486,19 @@ func (r *Runtime) Status() Status {
 	}
 	srv := r.srv
 	ep := r.ep
+	mcpEp := r.mcpEp
+	st.MCPError = r.mcpErr
 	if r.cancel != nil {
 		st.Running = true
 	}
 	r.mu.Unlock()
 
+	if mcpEp != nil {
+		st.MCPService = mcpEp.Name
+		if mcpEp.PrivateURL != nil {
+			st.MCPURL = mcpEp.PrivateURL.String()
+		}
+	}
 	if srv != nil {
 		ns := srv.Status()
 		st.PeerID = ns.PeerID

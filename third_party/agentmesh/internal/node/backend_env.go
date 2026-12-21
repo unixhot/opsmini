@@ -1,0 +1,58 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package node
+
+import (
+	"os"
+	"runtime"
+	"strings"
+)
+
+// backendEnv builds the environment for a command-backed service: the node's
+// environment minus all AGENTMESH_* secrets, plus the operator-declared extras
+// (with extra overriding any preexisting ambient key of the same name).
+func backendEnv(extra map[string]string) []string {
+	override := make(map[string]struct{}, len(extra))
+	for k := range extra {
+		override[envKeyNorm(k)] = struct{}{}
+	}
+	env := make([]string, 0, len(os.Environ())+len(extra))
+	for _, kv := range os.Environ() {
+		if isNodeSecretEnv(kv) {
+			continue
+		}
+		key, _, _ := strings.Cut(kv, "=")
+		if _, ok := override[envKeyNorm(key)]; ok {
+			continue
+		}
+		env = append(env, kv)
+	}
+	for k, v := range extra {
+		env = append(env, k+"="+v)
+	}
+	return env
+}
+
+func envKeyNorm(key string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToUpper(key)
+	}
+	return key
+}
+
+func isNodeSecretEnv(kv string) bool {
+	key, _, _ := strings.Cut(kv, "=")
+	return strings.HasPrefix(strings.ToUpper(key), "AGENTMESH_")
+}

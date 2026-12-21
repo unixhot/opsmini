@@ -3,9 +3,12 @@ package mesh
 import (
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/agentmesh/sdk/meshnet"
 )
 
 func TestInvokePassesCallerAndPrompt(t *testing.T) {
@@ -63,5 +66,58 @@ func TestInvokePropagatesExecutorError(t *testing.T) {
 	_, err := r.invoke(context.Background(), "mesh:test", "hi")
 	if err == nil || !strings.Contains(err.Error(), "AI API Key") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestMCPServiceName(t *testing.T) {
+	cases := map[string]string{
+		"opsmini.jason":     "opsmini.jason-mcp",
+		" opsmini.web-01. ": "opsmini.web-01-mcp",
+		"":                  "opsmini-mcp",
+		"...":               "opsmini-mcp",
+	}
+	for in, want := range cases {
+		if got := MCPServiceName(in); got != want {
+			t.Errorf("MCPServiceName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLocalPanelMCPURL(t *testing.T) {
+	cases := []struct {
+		host string
+		port int
+		want string
+	}{
+		{"", 8080, "http://127.0.0.1:8080/mcp"},
+		{"0.0.0.0", 8888, "http://127.0.0.1:8888/mcp"},
+		{"::", 8888, "http://127.0.0.1:8888/mcp"},
+		{"127.0.0.1", 18888, "http://127.0.0.1:18888/mcp"},
+		{"192.168.1.26", 8888, "http://192.168.1.26:8888/mcp"},
+		{"::1", 8888, "http://[::1]:8888/mcp"},
+	}
+	for _, c := range cases {
+		if got := LocalPanelMCPURL(c.host, c.port); got != c.want {
+			t.Errorf("LocalPanelMCPURL(%q, %d) = %q, want %q", c.host, c.port, got, c.want)
+		}
+	}
+}
+
+func TestStatusReportsMCPServiceAndStopClosesIt(t *testing.T) {
+	r := New(t.TempDir(), nil)
+	u, _ := url.Parse("http://agentmesh.local/mesh/12D3KooWtest/mcp/opsmini.box-mcp")
+	closed := false
+	r.mcpEp = &meshnet.MCPEndpoint{Name: "opsmini.box-mcp", PrivateURL: u, Close: func() error { closed = true; return nil }}
+
+	st := r.Status()
+	if st.MCPService != "opsmini.box-mcp" || st.MCPURL != u.String() || st.MCPError != "" {
+		t.Fatalf("status = %+v", st)
+	}
+	r.Stop()
+	if !closed {
+		t.Fatal("Stop must close the published MCP service")
+	}
+	if st2 := r.Status(); st2.MCPService != "" || st2.MCPURL != "" {
+		t.Fatalf("status after stop = %+v", st2)
 	}
 }
