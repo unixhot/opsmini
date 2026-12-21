@@ -83,6 +83,12 @@ iwr -useb <opsant>/uploads/agent/opsmini/install.ps1 -OutFile $env:TEMP\opsmini.
   -BaseUrl <opsant>/uploads/agent/opsmini -Version v1.5.0
 ```
 
+注册完成后，OpsAnt 会在注册应答里下发 Agent Mesh 入网配置，OpsMini **自动**以
+`a2a://opsmini.<主机名>` 加入网格并发布自身运维 Agent（用户无需再配置任何 Mesh 参数）。
+这要求 OpsMini 能**出站**访问 OpsAnt 的 `8012` 端口（HTTPS/WSS，Agent Mesh 控制面 + 路由器）；
+不需要开放任何入站端口。面板「接入 OpsAnt」卡片的状态会显示为「已接入」，在「高级信息」里可查看
+节点 ID 与凭证到期时间；未接入 OpsAnt 或对端不支持时，Mesh 不启用，其余功能不受影响。
+
 **从源码构建**
 
 ```bash
