@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"strconv"
+	"strings"
 
 	"gorm.io/gorm/callbacks"
 
@@ -20,6 +21,18 @@ import (
 // DriverName is the default driver name for SQLite.
 const DriverName = "sqlite"
 
+// defaultBusyTimeoutMS is how long a write waits for the SQLite write lock
+// before failing with SQLITE_BUSY.
+//
+// Without it modernc's driver installs no busy handler at all, so any second
+// writer fails immediately: at startup the panel seeds settings/roles/apps/rules
+// from several goroutines and the API is already serving, which produced a
+// storm of "database is locked" errors — including lazy reads like the MCP
+// server token, whose failure surfaced as an empty token rather than as a
+// retryable lock error. 10s is far longer than any legitimate transaction here
+// and matches the HTTP request timeouts callers already have.
+const defaultBusyTimeoutMS = 10000
+
 type Dialector struct {
 	DriverName string
 	DSN        string
@@ -27,7 +40,23 @@ type Dialector struct {
 }
 
 func Open(dsn string) gorm.Dialector {
-	return &Dialector{DSN: dsn}
+	return &Dialector{DSN: withBusyTimeout(dsn)}
+}
+
+// withBusyTimeout appends _busy_timeout to a SQLite DSN unless the caller
+// already chose a timeout explicitly (via _busy_timeout, _timeout or a
+// busy_timeout pragma). modernc.org/sqlite parses the query part from the DSN
+// whether or not it starts with "file:", so a plain path works.
+func withBusyTimeout(dsn string) string {
+	if strings.Contains(dsn, "_busy_timeout=") || strings.Contains(dsn, "_timeout=") ||
+		strings.Contains(strings.ToLower(dsn), "busy_timeout") {
+		return dsn
+	}
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	return dsn + sep + "_busy_timeout=" + strconv.Itoa(defaultBusyTimeoutMS)
 }
 
 func (dialector Dialector) Name() string {
