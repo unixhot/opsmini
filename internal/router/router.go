@@ -40,6 +40,20 @@ import (
 func New(cfg *config.Config, db *gorm.DB, metrics *service.MetricCollector, version string, agentMgr *agent.Manager) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
+	// 默认不信任任何转发头，避免客户端伪造 X-Forwarded-For / X-Real-IP 绕过登录限流；
+	// 部署在反向代理后时，用 OPSMINI_TRUSTED_PROXIES 显式配置可信代理 IP/CIDR（逗号分隔）。
+	var trustedProxies []string
+	if raw := strings.TrimSpace(os.Getenv("OPSMINI_TRUSTED_PROXIES")); raw != "" {
+		for _, item := range strings.Split(raw, ",") {
+			if one := strings.TrimSpace(item); one != "" {
+				trustedProxies = append(trustedProxies, one)
+			}
+		}
+	}
+	if err := r.SetTrustedProxies(trustedProxies); err != nil {
+		log.Printf("invalid OPSMINI_TRUSTED_PROXIES, fallback to no trusted proxy: %v", err)
+		_ = r.SetTrustedProxies(nil)
+	}
 
 	// Modules with no working implementation on this platform answer 501 with a
 	// reason instead of returning empty data or shelling out to missing commands.
