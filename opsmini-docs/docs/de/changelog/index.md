@@ -2,6 +2,34 @@
 
 Änderungsaufzeichnungen der einzelnen Versionen.
 
+## v1.6.0 (2026-12-27)
+
+Das Hauptthema dieser Version ist die **Agent-Mesh-Anbindung**: Sobald OpsMini mit OpsAnt verbunden ist, wird es automatisch Mitglied im Agent Mesh — es nimmt von anderen Mitgliedern delegierte Betriebsaufgaben an und veröffentlicht das MCP-Toolset des Panels im Mesh. Dazu kommen drei Fehlerbehebungen: Zombie-bash-Prozesse des Web-Terminals, SQLite-Lock-Konflikte beim Start und ein Umgehen des Login-Rate-Limits.
+
+### Agent Mesh (neu)
+
+- **Automatischer Beitritt** — OpsAnt wie gewohnt verbinden (`--server-addr` / `--server-token` als Installationsparameter oder die Karte „Mit OpsAnt verbinden“). Control-Plane-URL, Beitrittstoken, Dienstname und Labels kommen im Registrierungs-Ack von OpsAnt; weitere Mesh-Einstellungen gibt es nicht. Ohne OpsAnt (oder mit einem OpsAnt ohne Mesh-Unterstützung) wird das Mesh gar nicht erst gestartet und das Verhalten bleibt unverändert.
+- **A2A-Betriebsagent** — wird als `a2a://opsmini.<Hostname>` veröffentlicht; andere Mitglieder können Aufgaben an den KI-Agenten dieses Hosts delegieren.
+- **MCP-Toolset im Mesh** — ist der MCP-Server des Panels aktiv, wird `/mcp` zusätzlich als `mcp://opsmini.<Hostname>-mcp` veröffentlicht, sodass andere Mitglieder es finden und aufrufen können. Ein Umschalten von MCP oder ein Token-Wechsel veröffentlicht sofort neu — ohne Wiederverbinden oder Neustart.
+- **Ausführungsgrenze für eingehende Delegationen** — delegierte Aufgaben laufen nach der Unattended-Regel: Tools, die eine menschliche Bestätigung (Stufe confirm) benötigen, werden direkt abgelehnt, nur Lese- und automatische Tools sind erlaubt. Eine Remote-Delegation kann die Freigabe also nicht umgehen, um risikoreiche Schreibzugriffe auszuführen. Risikoreiche MCP-Tools bleiben weiterhin durch den Panel-Schalter begrenzt.
+- **Nachvollziehbar** — Audit-Einträge für Remote-MCP-Aufrufe nennen den Aufrufer (`mesh:<principal>@<peer>`), und A2A-Sitzungstitel tragen die Aufruferkennung (`Agent Mesh · …`), sodass sich die Herkunft einer Aufgabe zurückverfolgen lässt.
+- **Keine eingehenden Ports** — Knoten kommunizieren per libp2p, direkt wenn möglich, sonst über den Relay der Control Plane (Ende-zu-Ende-verschlüsselt). Ausgehender Zugriff auf OpsAnt `4507` (gRPC) und `8012` (HTTPS/WSS) genügt.
+- **Sichtbarer Status** — die Karte „Mit OpsAnt verbinden“ zeigt einen gemeinsamen Status (verbunden / verbindend / teilweise verfügbar / nicht verbunden); Knoten-ID, Mesh-Dienst, verbundene Router, Ablauf der Anmeldedaten und Fehler stehen im eingeklappten Bereich „Erweitert“.
+
+### Fehlerbehebungen
+
+- **Web-Terminal hinterließ beim Schließen eine Zombie-bash** — jede geschlossene Sitzung ließ ein `[bash] <defunct>` zurück, das sich mit der Zeit ansammelte. Das Schließen sammelt nun das Kind ein (wartet höchstens 5 Sekunden, ohne das Schließen zu blockieren).
+- **`database is locked` beim Start** — bei gleichzeitigen Schreibern schlug der zweite sofort fehl und das MCP-Token konnte kurz leer lesen. SQLite-Verbindungen erhalten jetzt standardmäßig `busy_timeout=10000`.
+- **Login-Rate-Limit ließ sich mit gefälschten Forwarding-Headern umgehen** — `X-Forwarded-For` / `X-Real-IP` werden nicht mehr standardmäßig vertraut. Hinter einem Reverse-Proxy die vertrauenswürdigen Proxy-IPs/CIDRs (kommagetrennt) über `OPSMINI_TRUSTED_PROXIES` setzen.
+
+### Upgrade
+
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash` — überschreibt die laufende Version, migriert die Datenbank, behält Passwort und Konfiguration
+- Windows: in einer PowerShell als Administrator `irm https://opsmini.com/install.ps1 | iex` ausführen
+- Das Schema aktualisiert sich per `AutoMigrate`; kein manueller Schritt nötig
+- Beim Verbinden mit einem Mesh-fähigen OpsAnt entsteht `mesh/` im Datenverzeichnis (Identitätsschlüssel + Anmeldedaten). Für Neuinstallation oder Umzug mit erhaltener Mesh-Identität dieses Verzeichnis sichern; das Trennen im Panel löscht es
+- Hinter einem Reverse-Proxy: `OPSMINI_TRUSTED_PROXIES=<Proxy-IPs oder CIDRs, kommagetrennt>` setzen, sonst wird jede Anfrage der Proxy-Adresse zugerechnet
+
 ## v1.5.0 (2026-11-15)
 
 Zwei große Themen in dieser Version: **Unterstützung für Windows-Hosts** und der **KI-Agent, der von „Anomalien sehen“ zu „sicher handeln“ übergeht**. Neu sind außerdem **Notfall-Übungen** — echte Fehler auslösen, um zu belegen, dass Erkennung und Reaktion tatsächlich funktionieren.

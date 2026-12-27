@@ -104,8 +104,8 @@ A2A 收到的任务交给本机 AI Agent 执行链（`agent.Send`），与定时
   （`mcp_error` 会给出原因，A2A 不受影响）。
 - **命名**：网格上一个服务名只能对应一种类型，所以 MCP 服务名是 A2A 服务名加 `-mcp` 后缀
   （`opsmini.<host>` → `opsmini.<host>-mcp`），策略模式 `mcp://opsmini.*` 同时覆盖两者。
-- **注意**：切换 `mcp_server_enabled` / 重置 MCP token 后，已连接的 Mesh 不会立即重发布/重读，
-  在「接入 OpsAnt」里重连一次（或重启面板）即可生效。
+- **即时生效**：切换 `mcp_server_enabled` 或重置 MCP token 后，运行中的 Mesh 会立即重新发布
+  MCP 服务（无需重连或重启）；MCP 禁用时 `mcp://` 服务随之撤销，A2A 不受影响。
 
 ## 6. 状态与错误排查
 
@@ -135,8 +135,8 @@ A2A 收到的任务交给本机 AI Agent 执行链（`agent.Send`），与定时
   的 `ListenMCP`（复用上游 `node.MCPService`，支持网格原生 MCP 流与 HTTP 路由两条路径）。
   升级 agentmesh 时需要把上游变更合回该副本；同一服务名不能同时承载两种类型，所以 MCP 服务名
   是 `<A2A 服务名>-mcp`（如 `opsmini.web-01-mcp`）。
-- MCP 远程调用的审计仍记为 `mcp-client`（面板 MCP Server 现有口径），不包含 Mesh 调用方 peer；
-  需要区分来源时看服务端 MCP 访问日志/调用时间。
+- MCP 远程调用的审计记录调用方身份（`mesh:<principal|email>@<peer 短码>`，归属头仅信任回环地址）；
+  直接访问 `/mcp` 的客户端仍记为 `mcp-client`。
 - Agent Mesh 本身仍是 pre-1.0；控制面多副本 HA、多 mesh 舰队管理不在当前范围。
 - 没有把 OIDC 用户身份带进 Mesh 凭据的场景下，审计只能追到 **peerID**（哪个 OpsAnt 调用方 / 哪个节点）；
   AI 助手委托时 OpsAnt 侧记录了对话用户，但 Mesh 侧凭证不含个人信息。

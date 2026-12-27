@@ -2,6 +2,34 @@
 
 各版本变更记录。
 
+## v1.6.0（2026-12-27）
+
+本版主角是 **Agent Mesh 互联**：接入 OpsAnt 后，OpsMini 自动成为 Agent Mesh 成员，既能接受其它成员委托的运维任务，也能把面板的 MCP 工具集发布到网格。此外修掉了 Web 终端僵尸进程、SQLite 启动期锁冲突与登录限流绕过三处问题。
+
+### Agent Mesh（新）
+
+- **自动入网**：照常接入 OpsAnt（安装参数 `--server-addr` / `--server-token`，或面板「接入 OpsAnt」卡片），控制面地址、加入令牌、服务名与标签由 OpsAnt 在注册应答里下发，不需要再配置任何 Mesh 参数；不接入 OpsAnt 时 Mesh 不启用，行为与之前完全一致
+- **A2A 运维 Agent**：以 `a2a://opsmini.<主机名>` 发布到网格，其它成员可以把任务委托给本机 AI Agent 执行
+- **MCP 工具集入网**：面板 MCP Server 启用时，把 `/mcp` 同时发布为 `mcp://opsmini.<主机名>-mcp`，供网格内其它成员发现与调用；开关或令牌变更后即时重新发布，不用重连或重启
+- **入站委托的执行边界**：按无人值守口径执行，需人工确认（confirm 级）的工具直接拒绝，只放行只读 / 自动级工具——远程委托无法绕过审批执行高危写操作；MCP 高危工具仍受面板开关控制
+- **可追溯**：远端 MCP 调用的审计记录调用方身份（`mesh:<principal>@<peer>`）；A2A 会话标题带上「Agent Mesh · …」与调用方信息，便于追溯任务来源
+- **不用开入站端口**：节点间走 libp2p，能直连就直连，否则经控制面中继（端到端加密）；只需出站访问 OpsAnt 的 `4507`（gRPC）与 `8012`（HTTPS/WSS）
+- **状态可见**：面板「接入 OpsAnt」卡片显示综合状态（已连接 / 连接中 / 部分可用 / 未接入），节点 ID、Mesh 服务、已连路由器、凭证到期时间在「高级信息」里折叠展示
+
+### 修复
+
+- **Web 终端关闭后留下 bash 僵尸进程**：每次断开终端都会留下一个 `[bash] <defunct>`，长期运行会持续累积；现在关闭终端时回收子进程（最多等 5 秒，不阻塞关闭）
+- **启动期 SQLite 报 `database is locked`**：多写者并发时第二个写者立即失败，偶发 MCP 令牌读到空值；SQLite 连接现在默认带 `busy_timeout=10000`
+- **登录限流可被伪造转发头绕过**：不再信任 `X-Forwarded-For` / `X-Real-IP` 等转发头；部署在反向代理后时，用环境变量 `OPSMINI_TRUSTED_PROXIES` 显式配置可信代理 IP/CIDR（逗号分隔）
+
+### 升级说明
+
+- Linux：`curl -fsSL https://opsmini.com/install.sh | sudo bash`，覆盖运行中的版本，数据库自动迁移，密码与配置保留
+- Windows：管理员 PowerShell 执行 `irm https://opsmini.com/install.ps1 | iex`
+- 数据库表结构由 `AutoMigrate` 自动升级，无需手工操作
+- 接入支持 Mesh 的 OpsAnt 后，数据目录下会生成 `mesh/`（身份密钥 + 凭证）；重装或迁移需要保留 Mesh 身份时请一并备份，在面板上断开接入会清空该目录
+- 部署在反向代理后：设置 `OPSMINI_TRUSTED_PROXIES=<代理 IP 或 CIDR，逗号分隔>`，否则所有请求的来源都按代理地址计算
+
 ## v1.5.0（2026-11-15）
 
 本版两件大事：**支持 Windows 主机**，以及 **AI 智能体从「能看到异常」走到「能安全地处置」**。另外新增「容灾演练」——用真实故障验证检测与处置到底管不管用。

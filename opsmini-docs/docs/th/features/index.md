@@ -70,6 +70,12 @@
 
     การตรวจสอบ baseline การมอนิเตอร์ความสมบูรณ์ของไฟล์ การตรวจจับภัยคุกคาม ไฟร์วอลล์ ความปลอดภัยการล็อกอิน
 
+-   :material-graph-outline: **[Agent Mesh](agent-mesh.md)**
+
+    ---
+
+    เข้าร่วมอัตโนมัติเมื่อเชื่อมต่อ OpsAnt และเผยแพร่ A2A ops agent กับชุดเครื่องมือ MCP
+
 -   :material-tune-variant: **[การตั้งค่าพาเนล](../configuration/panel-settings.md)**
 
     ---

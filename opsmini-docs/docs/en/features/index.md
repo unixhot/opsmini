@@ -70,6 +70,12 @@ Usage instructions for each OpsMini feature module.
 
     Baseline checks, File Integrity Monitoring, threat detection, firewall, login security.
 
+-   :material-graph-outline: **[Agent Mesh](agent-mesh.md)**
+
+    ---
+
+    Joins automatically once connected to OpsAnt; publishes an A2A ops agent and an MCP toolset for other members to delegate to and call.
+
 -   :material-tune-variant: **[Panel Settings](../configuration/panel-settings.md)**
 
     ---

@@ -70,6 +70,12 @@ OpsMini 각 기능 모듈의 사용 설명.
 
     베이스라인 검사, 파일 무결성 모니터링, 위협 탐지, 방화벽, 로그인 보안.
 
+-   :material-graph-outline: **[Agent Mesh](agent-mesh.md)**
+
+    ---
+
+    OpsAnt에 연결하면 자동으로 참여하고 A2A 운영 에이전트와 MCP 도구 모음을 게시합니다.
+
 -   :material-tune-variant: **[패널 설정](../configuration/panel-settings.md)**
 
     ---

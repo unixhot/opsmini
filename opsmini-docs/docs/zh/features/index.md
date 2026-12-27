@@ -70,6 +70,12 @@ OpsMini 各功能模块的使用说明。
 
     基线检查、文件完整性监控、威胁检测、防火墙、登录安全。
 
+-   :material-graph-outline: **[Agent Mesh](agent-mesh.md)**
+
+    ---
+
+    接入 OpsAnt 后自动入网，发布 A2A 运维 Agent 与 MCP 工具集，供其它成员委托与调用。
+
 -   :material-tune-variant: **[面板设置](../configuration/panel-settings.md)**
 
     ---

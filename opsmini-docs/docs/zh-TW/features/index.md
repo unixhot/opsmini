@@ -4,13 +4,13 @@ OpsMini 各功能模組的使用說明。
 
 <div class="grid cards" markdown>
 
--   :material-view-dashboard-outline: **[儀表盤與監控dashboard-monitoring.md**
+-   :material-view-dashboard-outline: **[儀表盤與監控](dashboard-monitoring.md)**
 
     ---
 
     實時指標、時序圖、告警規則與告警事件。
 
--   :material-robot-outline: **[AI 助手ai-assistant.md**
+-   :material-robot-outline: **[AI 助手](ai-assistant.md)**
 
     ---
 
@@ -40,37 +40,43 @@ OpsMini 各功能模組的使用說明。
 
     目錄 / MySQL / Redis 備份，還原帶預檢、自動快照與回滾。
 
--   :material-apps: **[應用管理apps.md**
+-   :material-apps: **[應用管理](apps.md)**
 
     ---
 
     網站、資料庫、容器（Docker）、軟體商店統一管理。
 
--   :material-console: **[檔案 / 終端 / 計劃任務 / 日誌files-terminal-cron.md**
+-   :material-console: **[檔案 / 終端 / 計劃任務 / 日誌](files-terminal-cron.md)**
 
     ---
 
     檔案瀏覽與編輯、Web 終端、計劃任務、日誌檢視。
 
--   :material-server: **[系統管理system.md**
+-   :material-server: **[系統管理](system.md)**
 
     ---
 
     程序、網路、埠、磁碟、系統使用者、防火牆。
 
--   :material-account-cog-outline: **[使用者與許可權users-rbac.md**
+-   :material-account-cog-outline: **[使用者與許可權](users-rbac.md)**
 
     ---
 
     使用者管理、RBAC 角色與許可權點。
 
--   :material-shield-check-outline: **[主機安全security.md**
+-   :material-shield-check-outline: **[主機安全](security.md)**
 
     ---
 
     基線檢查、檔案完整性監控、威脅檢測、防火牆、登入安全。
 
--   :material-tune-variant: **[面板設定../configuration/panel-settings.md**
+-   :material-graph-outline: **[Agent Mesh](agent-mesh.md)**
+
+    ---
+
+    接入 OpsAnt 後自動入網，發布 A2A 運維 Agent 與 MCP 工具集，供其它成員委託與呼叫。
+
+-   :material-tune-variant: **[面板設定](../configuration/panel-settings.md)**
 
     ---
 

@@ -70,6 +70,12 @@ Bedienungsanleitung für die einzelnen Funktionsmodule von OpsMini.
 
     Baseline-Prüfung, File-Integrity-Monitoring, Bedrohungserkennung, Firewall, Anmeldesicherheit.
 
+-   :material-graph-outline: **[Agent Mesh](agent-mesh.md)**
+
+    ---
+
+    Tritt nach dem Verbinden mit OpsAnt automatisch bei und veröffentlicht einen A2A-Betriebsagenten und ein MCP-Toolset.
+
 -   :material-tune-variant: **[Panel-Einstellungen](../configuration/panel-settings.md)**
 
     ---

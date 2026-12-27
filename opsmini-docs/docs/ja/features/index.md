@@ -70,6 +70,12 @@ OpsMini の各機能モジュールの利用方法。
 
     ベースライン検査、ファイル整合性監視、脅威検出、ファイアウォール、ログインセキュリティ。
 
+-   :material-graph-outline: **[Agent Mesh](agent-mesh.md)**
+
+    ---
+
+    OpsAnt に接続すると自動で参加し、A2A 運用エージェントと MCP ツールセットを公開します。
+
 -   :material-tune-variant: **[パネル設定](../configuration/panel-settings.md)**
 
     ---

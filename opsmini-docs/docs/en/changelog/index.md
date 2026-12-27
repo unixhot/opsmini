@@ -2,6 +2,34 @@
 
 Change records for each version.
 
+## v1.6.0 (2026-12-27)
+
+The headline of this release is **Agent Mesh connectivity**: once connected to OpsAnt, OpsMini automatically becomes an Agent Mesh member — it can take ops tasks delegated by other members, and it publishes its panel MCP toolset onto the mesh. Three fixes ride along: zombie bash processes from the web terminal, SQLite lock contention at startup, and a login rate-limit bypass.
+
+### Agent Mesh (new)
+
+- **Automatic enrolment** — connect to OpsAnt as usual (`--server-addr` / `--server-token` install flags, or the "Connect to OpsAnt" card). The control-plane URL, join token, service name and labels are delivered by OpsAnt in the registration ack; there is nothing else to configure. Without OpsAnt (or with an OpsAnt that does not support Mesh), the mesh is never started and behaviour is unchanged.
+- **A2A ops agent** — published as `a2a://opsmini.<hostname>`; other members can delegate tasks to this host's AI agent.
+- **MCP toolset on the mesh** — when the panel's MCP Server is enabled, `/mcp` is also published as `mcp://opsmini.<hostname>-mcp` for other members to discover and call. Toggling MCP or rotating its token republishes immediately — no reconnect or restart.
+- **Inbound execution boundary** — delegated tasks run under the unattended policy: tools that need human confirmation are rejected outright, only read-only / automatic tools are allowed, so remote delegation cannot bypass approval to run high-risk writes. High-risk MCP tools are still gated by the panel switch.
+- **Traceable** — remote MCP call audits record the caller (`mesh:<principal>@<peer>`), and A2A session titles carry the caller identity (`Agent Mesh · …`), so the origin of a task can be traced.
+- **No inbound ports** — nodes talk over libp2p, direct when possible and via the control-plane relay otherwise (end-to-end encrypted). Outbound access to OpsAnt `4507` (gRPC) and `8012` (HTTPS/WSS) is all you need.
+- **Visible status** — the "Connect to OpsAnt" card shows one combined state (connected / connecting / partially available / not connected); node ID, mesh service, routers attached, credential expiry and errors live under the collapsed "Advanced" section.
+
+### Fixes
+
+- **Web terminal left a zombie bash behind on close** — every closed terminal session left one `[bash] <defunct>`, accumulating over time. Closing now reaps the child (waits up to 5 seconds, never blocking close).
+- **`database is locked` at startup** — concurrent writers failed immediately and the MCP token could briefly read empty. SQLite connections now get a default `busy_timeout=10000`.
+- **Login rate limit could be bypassed with forged forwarding headers** — `X-Forwarded-For` / `X-Real-IP` are no longer trusted by default. Behind a reverse proxy, set `OPSMINI_TRUSTED_PROXIES` to the trusted proxy IPs/CIDRs (comma-separated).
+
+### Upgrading
+
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash` — overwrites the running version, migrates the database, keeps password and config
+- Windows: run `irm https://opsmini.com/install.ps1 | iex` in an administrator PowerShell
+- The schema upgrades itself via `AutoMigrate`; no manual step needed
+- Connecting to a Mesh-capable OpsAnt creates `mesh/` in the data directory (identity key + credential). Back it up if a reinstall or migration must keep the mesh identity; disconnecting in the panel wipes that directory
+- Behind a reverse proxy: set `OPSMINI_TRUSTED_PROXIES=<proxy IPs or CIDRs, comma-separated>`, otherwise every request is attributed to the proxy address
+
 ## v1.5.0 (2026-11-15)
 
 Two big things in this release: **Windows support**, and the AI agent moving from "it can see problems" to "it can fix them safely". Also new: **disaster drills** — inject real faults to prove that detection and response actually work.

@@ -498,6 +498,7 @@ nav:
       - 系统管理: features/system.md
       - 用户与权限: features/users-rbac.md
       - 主机安全: features/security.md
+      - Agent Mesh: features/agent-mesh.md
   - REST API:
       - 概览: api/index.md
       - 面板 API: api/browser-api.md
