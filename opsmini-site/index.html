@@ -485,6 +485,10 @@ table.cmp td.y{color:var(--green)}table.cmp td.n{color:#cbd5e1}table.cmp td.p{co
   .vs-grid,.proof,.guard-grid{grid-template-columns:1fr}
   .mesh-cards{grid-template-columns:1fr}
   .mesh-band{padding:24px 20px}
+  .install-strip{flex-wrap:wrap;gap:10px}
+  .install-strip .os-switch{order:1}
+  .install-strip .copy-btn{order:2;margin-left:auto}
+  .install-strip .install-cmd{order:3;flex:1 0 100%;font-size:12.5px;word-break:break-word}
   .hero h1{font-size:30px}
   .hero p.lead{font-size:16px}
   .hero{padding:110px 0 56px}
@@ -666,8 +670,8 @@ a:focus-visible,summary:focus-visible,details summary:focus-visible{
         <div data-page-node-id="l9r5Ze6rEDAF0HlcpqHgmv"><b data-i18n="hl1.t" data-page-node-id="dBnFUre2Bo9ULrXEvNM6BA">内置 AI 运维助手</b><span data-i18n="hl1.d" data-page-node-id="PqNEJAmIE6ewpOB1ZsDinR">自然语言诊断、日志分析、命令执行，让运维经验真正落地</span></div>
       </div>
       <div class="hl" data-page-node-id="6wlA8C6Wp6uPCvM4ry3HAJ">
-        <div class="ic" data-page-node-id="tLj5YfAumwmAfah8a530ja">🔓</div>
-        <div data-page-node-id="SSUrmsh02P33nPQqmNlRfH"><b data-i18n="hl2.t" data-page-node-id="BZcHuzjzilB8dn6VDpEzrq">永久开源 · 无商业版</b><span data-i18n="hl2.d" data-page-node-id="HWWyuLmblSZyd3exdMuMAL">完全开源，无功能阉割、无付费墙、无商业版计划</span></div>
+        <div class="ic" data-page-node-id="tLj5YfAumwmAfah8a530ja">🕸️</div>
+        <div data-page-node-id="SSUrmsh02P33nPQqmNlRfH"><b data-i18n="hl2.t" data-page-node-id="BZcHuzjzilB8dn6VDpEzrq">Agent Mesh 网格互联</b><span data-i18n="hl2.d" data-page-node-id="HWWyuLmblSZyd3exdMuMAL">接入 OpsAnt 自动入网，以 A2A 运维 Agent 与 MCP 工具集接入网格，其它成员可委托任务、调用工具</span></div>
       </div>
       <div class="hl" data-page-node-id="XBpGRVorMBWEU0k6AUApcM">
         <div class="ic" data-page-node-id="a6CeP8MmC2idC7dWUAGCR5">🔌</div>
@@ -1053,7 +1057,7 @@ a:focus-visible,summary:focus-visible,details summary:focus-visible{
 const I18N = {
 'zh-CN': {
   'title':'OpsMini — 主机上的 AI 运维 Agent','foot.faq':'常见问题',
-  'hl1.t':'会自己动手的 AI','hl1.d':'不只诊断，还能执行——按危险程度分级放权','hl2.t':'永久开源 · 无商业版','hl2.d':'完全开源，无功能阉割、无付费墙、无商业版计划','hl3.t':'支持 MCP 与 Skill','hl3.d':'对接 MCP 协议与自定义 Skill，自由扩展 AI 能力','install.label':'一键安装','install.copy':'复制','install.copied':'已复制','install.note':'Linux 用 sudo 执行，Windows 需以管理员身份打开 PowerShell；两者都会自动注册系统服务并设置开机自启。',
+  'hl1.t':'会自己动手的 AI','hl1.d':'不只诊断，还能执行——按危险程度分级放权','hl2.t':'Agent Mesh 网格互联','hl2.d':'接入 OpsAnt 自动入网，以 A2A 运维 Agent 与 MCP 工具集接入网格，其它成员可委托任务、调用工具','hl3.t':'支持 MCP 与 Skill','hl3.d':'对接 MCP 协议与自定义 Skill，自由扩展 AI 能力','install.label':'一键安装','install.copy':'复制','install.copied':'已复制','install.note':'Linux 用 sudo 执行，Windows 需以管理员身份打开 PowerShell；两者都会自动注册系统服务并设置开机自启。',
   'nav.features':'工具','nav.ai':'Agent','nav.arch':'架构','nav.quickstart':'快速开始','nav.api':'API','nav.faq':'FAQ','nav.cta':'立即体验','nav.tagline':'主机上的 AI 运维 Agent','nav.docs':'文档',
   'hero.badge':'常驻主机 · 自主执行 · 数据不出本机',
   'hero.title':'把 AI 装进服务器，<br>让它<span class="grad">自己运维自己</span>',
@@ -1165,7 +1169,7 @@ const I18N = {
 },
 'en': {
   'title':'OpsMini — The AI Ops Agent That Lives on Your Server','foot.faq':'FAQ',
-  'hl1.t':'An AI that actually acts','hl1.d':'Not just diagnosis — execution with risk-graded approval','hl2.t':'Open source forever','hl2.d':'Fully open source — no paid tiers, no feature paywalls, no commercial edition','hl3.t':'MCP & Skill ready','hl3.d':'Integrate the MCP protocol and custom Skills to extend AI capabilities','install.label':'One-click install','install.copy':'Copy','install.copied':'Copied','install.note':'Run with sudo on Linux; on Windows open PowerShell as Administrator. Both register a system service and enable start on boot.',
+  'hl1.t':'An AI that actually acts','hl1.d':'Not just diagnosis — execution with risk-graded approval','hl2.t':'Agent Mesh connected','hl2.d':'Joins the Agent Mesh automatically via OpsAnt — an A2A ops agent plus an MCP toolset that other members can delegate to and call','hl3.t':'MCP & Skill ready','hl3.d':'Integrate the MCP protocol and custom Skills to extend AI capabilities','install.label':'One-click install','install.copy':'Copy','install.copied':'Copied','install.note':'Run with sudo on Linux; on Windows open PowerShell as Administrator. Both register a system service and enable start on boot.',
   'nav.features':'Tools','nav.ai':'Agent','nav.arch':'Architecture','nav.quickstart':'Quick Start','nav.api':'API','nav.faq':'FAQ','nav.cta':'Get Started','nav.tagline':'AI ops agent on your host','nav.docs':'Docs',
   'hero.badge':'Always on · Acts on its own · Data stays local',
   'hero.title':'The AI agent that<br><span class="grad">runs your server</span>',
@@ -1277,7 +1281,7 @@ const I18N = {
 },
 'zh-TW': {
   'title':'OpsMini — 主機上的 AI 維運 Agent','foot.faq':'常見問題',
-  'hl1.t':'會自己動手的 AI','hl1.d':'不只診斷，還能執行——依危險程度分級放權','hl2.t':'永久開源 · 無商業版','hl2.d':'完全開源，無功能閹割、無付費牆、無商業版計畫','hl3.t':'支援 MCP 與 Skill','hl3.d':'對接 MCP 協定與自訂 Skill，自由擴展 AI 能力','install.label':'一鍵安裝','install.copy':'複製','install.copied':'已複製','install.note':'Linux 以 sudo 執行，Windows 需以系統管理員身分開啟 PowerShell；兩者都會自動註冊系統服務並設定開機自啟。',
+  'hl1.t':'會自己動手的 AI','hl1.d':'不只診斷，還能執行——依危險程度分級放權','hl2.t':'Agent Mesh 網格互聯','hl2.d':'接入 OpsAnt 自動入網，以 A2A 運維 Agent 與 MCP 工具集接入網格，其它成員可委託任務、呼叫工具','hl3.t':'支援 MCP 與 Skill','hl3.d':'對接 MCP 協定與自訂 Skill，自由擴展 AI 能力','install.label':'一鍵安裝','install.copy':'複製','install.copied':'已複製','install.note':'Linux 以 sudo 執行，Windows 需以系統管理員身分開啟 PowerShell；兩者都會自動註冊系統服務並設定開機自啟。',
   'nav.features':'工具','nav.ai':'Agent','nav.arch':'架構','nav.quickstart':'快速開始','nav.api':'API','nav.faq':'FAQ','nav.cta':'立即體驗','nav.tagline':'主機上的 AI 維運 Agent','nav.docs':'文件',
   'hero.badge':'常駐主機 · 自主執行 · 資料不出本機',
   'hero.title':'把 AI 裝進伺服器，<br>讓它<span class="grad">自己維運自己</span>',
@@ -1389,7 +1393,7 @@ const I18N = {
 },
 'ja': {
   'title':'OpsMini — サーバー上で動く AI 運用エージェント','foot.faq':'よくある質問',
-  'hl1.t':'自分で動く AI','hl1.d':'診断だけでなく実行まで——危険度に応じて権限を段階化','hl2.t':'永久オープンソース','hl2.d':'完全オープンソース——有料版なし、機能制限なし、商用版の計画なし','hl3.t':'MCP と Skill に対応','hl3.d':'MCP プロトコルとカスタム Skill で AI 能力を自由に拡張','install.label':'ワンクリックインストール','install.copy':'コピー','install.copied':'コピーしました','install.note':'Linux では sudo で実行し、Windows では管理者として PowerShell を開きます。どちらもシステムサービスとして登録され、起動時に自動で立ち上がります。',
+  'hl1.t':'自分で動く AI','hl1.d':'診断だけでなく実行まで——危険度に応じて権限を段階化','hl2.t':'Agent Mesh と連携','hl2.d':'OpsAnt に接続するだけで自動的にメッシュへ参加。A2A 運用エージェントと MCP ツールセットを公開し、他のメンバーからタスク委託やツール呼び出しを受けられます','hl3.t':'MCP と Skill に対応','hl3.d':'MCP プロトコルとカスタム Skill で AI 能力を自由に拡張','install.label':'ワンクリックインストール','install.copy':'コピー','install.copied':'コピーしました','install.note':'Linux では sudo で実行し、Windows では管理者として PowerShell を開きます。どちらもシステムサービスとして登録され、起動時に自動で立ち上がります。',
   'nav.features':'ツール','nav.ai':'Agent','nav.arch':'アーキテクチャ','nav.quickstart':'導入','nav.api':'API','nav.faq':'FAQ','nav.cta':'はじめる','nav.tagline':'ホスト上の AI 運用エージェント','nav.docs':'ドキュメント',
   'hero.badge':'常駐 · 自律実行 · データは端末内',
   'hero.title':'AI が自分で<br><span class="grad">サーバーを運用する</span>',
@@ -1501,7 +1505,7 @@ const I18N = {
 },
 'ko': {
   'title':'OpsMini — 서버 위에서 사는 AI 운영 에이전트','foot.faq':'FAQ',
-  'hl1.t':'직접 움직이는 AI','hl1.d':'진단을 넘어 실행까지 — 위험도에 따른 단계적 권한','hl2.t':'영구 오픈소스 · 상용판 없음','hl2.d':'완전 오픈소스 — 유료 티어 없음, 기능 제한 없음, 상용판 계획 없음','hl3.t':'MCP & Skill 지원','hl3.d':'MCP 프로토콜과 커스텀 Skill로 AI 기능을 자유롭게 확장','install.label':'원클릭 설치','install.copy':'복사','install.copied':'복사됨','install.note':'Linux 에서는 sudo 로 실행하고, Windows 에서는 관리자 권한으로 PowerShell 을 엽니다. 둘 다 시스템 서비스로 등록되어 부팅 시 자동 시작됩니다.',
+  'hl1.t':'직접 움직이는 AI','hl1.d':'진단을 넘어 실행까지 — 위험도에 따른 단계적 권한','hl2.t':'Agent Mesh 연동','hl2.d':'OpsAnt에 연결하면 자동으로 메시에 참여합니다. A2A 운영 에이전트와 MCP 도구 모음을 게시해 다른 멤버가 작업을 위임하고 도구를 호출할 수 있습니다','hl3.t':'MCP & Skill 지원','hl3.d':'MCP 프로토콜과 커스텀 Skill로 AI 기능을 자유롭게 확장','install.label':'원클릭 설치','install.copy':'복사','install.copied':'복사됨','install.note':'Linux 에서는 sudo 로 실행하고, Windows 에서는 관리자 권한으로 PowerShell 을 엽니다. 둘 다 시스템 서비스로 등록되어 부팅 시 자동 시작됩니다.',
   'nav.features':'도구','nav.ai':'Agent','nav.arch':'아키텍처','nav.quickstart':'빠른 시작','nav.api':'API','nav.faq':'FAQ','nav.cta':'시작하기','nav.tagline':'호스트의 AI 운영 에이전트','nav.docs':'문서',
   'hero.badge':'상주 실행 · 자율 판단 · 데이터는 로컬',
   'hero.title':'서버에 AI를 심고<br><span class="grad">스스로 운영하게</span>',
@@ -1613,7 +1617,7 @@ const I18N = {
 },
 'th': {
   'title':'OpsMini — AI Ops Agent ที่อยู่บนเซิร์ฟเวอร์ของคุณ','foot.faq':'คำถามที่พบบ่อย',
-  'hl1.t':'AI ที่ลงมือทำเอง','hl1.d':'ไม่ใช่แค่วินิจฉัย แต่ลงมือทำได้ ตามระดับความเสี่ยง','hl2.t':'โอเพนซอร์สถาวร · ไม่มีเวอร์ชันเชิงพาณิชย์','hl2.d':'โอเพนซอร์สเต็มรูปแบบ ไม่มีเพย์วอลล์ ไม่มีฟีเจอร์จำกัด ไม่มีแผนเวอร์ชันเชิงพาณิชย์','hl3.t':'รองรับ MCP และ Skill','hl3.d':'เชื่อมต่อโปรโตคอล MCP และ Skill กำหนดเอง เพื่อขยายความสามารถ AI','install.label':'ติดตั้งคลิกเดียว','install.copy':'คัดลอก','install.copied':'คัดลอกแล้ว','install.note':'บน Linux รันด้วย sudo ส่วน Windows ให้เปิด PowerShell ในโหมดผู้ดูแลระบบ ทั้งสองวิธีลงทะเบียนเป็นบริการระบบและตั้งให้เริ่มอัตโนมัติเมื่อบูต',
+  'hl1.t':'AI ที่ลงมือทำเอง','hl1.d':'ไม่ใช่แค่วินิจฉัย แต่ลงมือทำได้ ตามระดับความเสี่ยง','hl2.t':'เชื่อมต่อ Agent Mesh','hl2.d':'เชื่อมต่อ OpsAnt แล้วเข้าร่วมเมชอัตโนมัติ เผยแพร่ A2A ops agent และชุดเครื่องมือ MCP ให้สมาชิกอื่นมอบหมายงานและเรียกใช้ได้','hl3.t':'รองรับ MCP และ Skill','hl3.d':'เชื่อมต่อโปรโตคอล MCP และ Skill กำหนดเอง เพื่อขยายความสามารถ AI','install.label':'ติดตั้งคลิกเดียว','install.copy':'คัดลอก','install.copied':'คัดลอกแล้ว','install.note':'บน Linux รันด้วย sudo ส่วน Windows ให้เปิด PowerShell ในโหมดผู้ดูแลระบบ ทั้งสองวิธีลงทะเบียนเป็นบริการระบบและตั้งให้เริ่มอัตโนมัติเมื่อบูต',
   'nav.features':'เครื่องมือ','nav.ai':'Agent','nav.arch':'สถาปัตยกรรม','nav.quickstart':'เริ่มต้นใช้งาน','nav.api':'API','nav.faq':'FAQ','nav.cta':'เริ่มใช้งาน','nav.tagline':'AI Ops Agent บนโฮสต์','nav.docs':'เอกสาร',
   'hero.badge':'ทำงานตลอดเวลา · ลงมือเอง · ข้อมูลอยู่ในเครื่อง',
   'hero.title':'ใส่ AI ลงในเซิร์ฟเวอร์<br>แล้วให้มัน<span class="grad">ดูแลตัวเอง</span>',
@@ -1725,7 +1729,7 @@ const I18N = {
 },
 'de': {
   'title':'OpsMini — Der KI-Betriebsagent auf Ihrem Server','foot.faq':'FAQ',
-  'hl1.t':'Eine KI, die wirklich handelt','hl1.d':'Nicht nur Diagnose, sondern Ausführung — abgestuft nach Risiko','hl2.t':'Dauerhaft Open Source','hl2.d':'Vollständig Open Source — keine Bezahlstufen, keine Feature-Paywalls, keine kommerzielle Edition','hl3.t':'MCP & Skill bereit','hl3.d':'MCP-Protokoll und eigene Skills integrieren, um KI-Fähigkeiten zu erweitern','install.label':'Ein-Klick-Installation','install.copy':'Kopieren','install.copied':'Kopiert','install.note':'Unter Linux mit sudo ausführen, unter Windows PowerShell als Administrator öffnen. Beide registrieren einen Systemdienst und starten beim Booten automatisch.',
+  'hl1.t':'Eine KI, die wirklich handelt','hl1.d':'Nicht nur Diagnose, sondern Ausführung — abgestuft nach Risiko','hl2.t':'Agent Mesh angebunden','hl2.d':'Tritt über OpsAnt automatisch dem Agent Mesh bei — mit einem A2A-Betriebsagenten und einem MCP-Toolset, an das andere Mitglieder delegieren und das sie aufrufen können','hl3.t':'MCP & Skill bereit','hl3.d':'MCP-Protokoll und eigene Skills integrieren, um KI-Fähigkeiten zu erweitern','install.label':'Ein-Klick-Installation','install.copy':'Kopieren','install.copied':'Kopiert','install.note':'Unter Linux mit sudo ausführen, unter Windows PowerShell als Administrator öffnen. Beide registrieren einen Systemdienst und starten beim Booten automatisch.',
   'nav.features':'Tools','nav.ai':'Agent','nav.arch':'Architektur','nav.quickstart':'Start','nav.api':'API','nav.faq':'FAQ','nav.cta':'Loslegen','nav.tagline':'KI-Betriebsagent auf dem Host','nav.docs':'Docs',
   'hero.badge':'Dauerhaft aktiv · Handelt selbst · Daten bleiben lokal',
   'hero.title':'Ein KI-Agent im Server,<br>der ihn <span class="grad">selbst betreibt</span>',
