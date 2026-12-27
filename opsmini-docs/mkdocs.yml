@@ -15,7 +15,7 @@ theme:
   custom_dir: overrides
   language: zh
   logo: assets/logo.png
-  favicon: assets/favicon.svg
+  favicon: assets/favicon.png
   icon:
     repo: fontawesome/brands/github
   features:
