@@ -422,6 +422,35 @@ table.cmp tr:last-child th,table.cmp tr:last-child td{border-bottom:0}
 table.cmp td.y{color:var(--green)}table.cmp td.n{color:#cbd5e1}table.cmp td.p{color:var(--amber)}
 .cmp-legend{text-align:center;font-size:12.5px;color:var(--text-faint);padding:12px 0 10px}
 
+/* agent mesh */
+.mesh-band{
+  border:1px solid var(--border);border-radius:22px;padding:40px;
+  background:
+    radial-gradient(600px 240px at 10% 0%,rgba(37,99,235,.08),transparent),
+    radial-gradient(600px 240px at 90% 100%,rgba(14,165,233,.08),transparent),
+    #fff;
+  display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;
+  box-shadow:0 10px 40px rgba(37,99,235,.06);
+}
+.mesh-points{margin-top:0}
+.mesh-points li{font-size:14.5px}
+.mesh-diagram{background:#f8fbff;border:1px solid var(--border);border-radius:16px;padding:20px;display:grid;gap:12px}
+.mesh-row{display:flex;align-items:center;gap:10px}
+.mesh-box{flex:1;min-width:0;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.mesh-box b{display:block;font-size:13.5px;color:var(--text);margin-bottom:4px}
+.mesh-box span{display:block;font-size:11.5px;color:var(--text-faint);font-family:var(--mono);line-height:1.5}
+.mesh-box.hub{border-color:rgba(37,99,235,.35);background:linear-gradient(180deg,#f4f9ff,#fff)}
+.mesh-link{flex:none;color:var(--accent);font-weight:800}
+.mesh-uris{display:grid;gap:8px}
+.mesh-uri{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:9px 12px}
+.mesh-uri code{font-family:var(--mono);font-size:12px;color:var(--accent);overflow-wrap:anywhere}
+.mesh-uri .tag{flex:none;font-size:11px;font-weight:700;color:var(--accent);background:var(--bg-soft);border:1px solid var(--border);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.mesh-out{font-size:12px;color:var(--text-faint);text-align:center}
+.mesh-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
+.mesh-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px}
+.mesh-card b{display:block;font-size:15px;color:var(--text);margin-bottom:8px}
+.mesh-card span{font-size:13.5px;color:var(--text-dim);line-height:1.65}
+
 @media (max-width:1240px){
   .nav-logo .tagline{display:none}
   .nav-links{gap:14px}
@@ -434,6 +463,8 @@ table.cmp td.y{color:var(--green)}table.cmp td.n{color:#cbd5e1}table.cmp td.p{co
   .stats-band{grid-template-columns:repeat(2,1fr)}
   .agent-caps{grid-template-columns:repeat(2,1fr)}
   .vs-grid,.proof,.guard-grid{grid-template-columns:1fr 1fr}
+  .mesh-band{grid-template-columns:1fr;padding:32px}
+  .mesh-cards{grid-template-columns:1fr 1fr}
   .hero h1{font-size:38px}
   .hero{padding:120px 0 70px}
   section{padding:60px 0}
@@ -452,6 +483,8 @@ table.cmp td.y{color:var(--green)}table.cmp td.n{color:#cbd5e1}table.cmp td.p{co
   .stats-band{grid-template-columns:1fr 1fr}
   .agent-caps{grid-template-columns:1fr}
   .vs-grid,.proof,.guard-grid{grid-template-columns:1fr}
+  .mesh-cards{grid-template-columns:1fr}
+  .mesh-band{padding:24px 20px}
   .hero h1{font-size:30px}
   .hero p.lead{font-size:16px}
   .hero{padding:110px 0 56px}
@@ -568,6 +601,7 @@ a:focus-visible,summary:focus-visible,details summary:focus-visible{
       <a href="#guard" data-i18n="nav.guard" data-page-node-id="newNavGuard0001">边界</a>
       <a href="#compare" data-i18n="nav.compare" data-page-node-id="newNavCompare0001">对比</a>
       <a href="#arch" data-i18n="nav.arch" data-page-node-id="TpVFAjHinpZXW4lnGoXWW6">架构</a>
+      <a href="#mesh" data-page-node-id="newNavMesh00001">Agent Mesh</a>
       <a href="#quickstart" data-i18n="nav.quickstart" data-page-node-id="5SoDGldlVgHQVrU48RSgtL">快速开始</a>
       <a href="#faq" data-i18n="nav.faq" data-page-node-id="ffcJO6ARn7qFBXye6tkZVJ">FAQ</a>
       <a href="https://github.com/unixhot/opsmini/" target="_blank" rel="noopener" data-page-node-id="29QGKk8WU72dZU8aQiwOpk">GitHub</a>
@@ -876,6 +910,43 @@ a:focus-visible,summary:focus-visible,details summary:focus-visible{
   </div>
 </section>
 
+<!-- ================= AGENT MESH ================= -->
+<section id="mesh" data-page-node-id="meshSec00000000001">
+  <div class="container" data-page-node-id="meshWrap0000000001">
+    <div class="sec-head wide" data-page-node-id="meshHead0000000001">
+      <div class="sec-tag" data-page-node-id="meshTag00000000001">Agent Mesh</div>
+      <h2 data-i18n="mesh.h2" data-page-node-id="meshH20000000000001">接入 OpsAnt，自动成为 Agent Mesh 成员</h2>
+      <p data-i18n="mesh.p" data-page-node-id="meshP0000000000001">OpsMini 内嵌 Agent Mesh SDK。接入 OpsAnt 后无需额外配置，自动以 A2A 运维 Agent 入网，并把面板的 MCP 工具集发布给网格里的其它成员。</p>
+    </div>
+    <div class="mesh-band" data-page-node-id="meshBand0000000001">
+      <ul class="ai-points mesh-points" data-page-node-id="meshList0000000001">
+        <li data-i18n="mesh.l1" data-page-node-id="meshL10000000000001">零配置入网：控制面地址、令牌、服务名与标签全部由 OpsAnt 在注册应答里下发</li>
+        <li data-i18n="mesh.l2" data-page-node-id="meshL20000000000001">A2A 运维 Agent：其它成员可把任务委托给本机 AI Agent 执行</li>
+        <li data-i18n="mesh.l3" data-page-node-id="meshL30000000000001">MCP 工具集随面板 MCP Server 开关发布，高危工具仍受管控</li>
+        <li data-i18n="mesh.l4" data-page-node-id="meshL40000000000001">安全边界：入站委托按无人值守口径执行，需人工确认的操作直接拒绝，不能绕过审批</li>
+        <li data-i18n="mesh.l5" data-page-node-id="meshL50000000000001">免入站端口：节点间 libp2p 直连或中继（端到端加密），只需出站访问 OpsAnt 4507 / 8012</li>
+      </ul>
+      <div class="mesh-diagram" data-page-node-id="meshDiag0000000001">
+        <div class="mesh-row">
+          <div class="mesh-box hub"><b data-i18n="mesh.d_opsant">OpsAnt</b><span>:4507 gRPC · :8012 HTTPS/WSS</span></div>
+          <span class="mesh-link">⇄</span>
+          <div class="mesh-box"><b data-i18n="mesh.d_node">OpsMini 节点</b><span data-i18n="mesh.d_node_sub">自动发布 A2A + MCP</span></div>
+        </div>
+        <div class="mesh-uris">
+          <div class="mesh-uri"><span class="tag" data-i18n="mesh.uri1">A2A</span><code>a2a://opsmini.&lt;host&gt;</code></div>
+          <div class="mesh-uri"><span class="tag" data-i18n="mesh.uri2">MCP</span><code>mcp://opsmini.&lt;host&gt;-mcp</code></div>
+        </div>
+        <div class="mesh-out" data-i18n="mesh.out">只需出站 · 无需开放入站端口 · 端到端加密</div>
+      </div>
+    </div>
+    <div class="mesh-cards" data-page-node-id="meshCards000000001">
+      <div class="mesh-card"><b data-i18n="mesh.k1t">零配置</b><span data-i18n="mesh.k1d">照常填写「接入 OpsAnt」，Mesh 参数全部由 OpsAnt 下发，config.yaml 无需新增字段</span></div>
+      <div class="mesh-card"><b data-i18n="mesh.k2t">远程委托不越权</b><span data-i18n="mesh.k2d">confirm 级工具直接拒绝，只放行只读 / 自动级工具；MCP 高危工具仍受面板开关控制</span></div>
+      <div class="mesh-card"><b data-i18n="mesh.k3t">可追溯</b><span data-i18n="mesh.k3d">远端 MCP 调用审计记录调用方身份，A2A 会话标题带来源，任务出处一眼可查</span></div>
+    </div>
+  </div>
+</section>
+
 <!-- ================= STATS ================= -->
 <section data-page-node-id="gSgCSxgp03fE0oPPa2P6u6">
   <div class="container" data-page-node-id="bZkN9gfVX8xjiay65ti1sE">
@@ -1087,6 +1158,10 @@ const I18N = {
   'cmp.r5':'单文件、分钟级部署',
   'cmp.r6':'开源，无商业版',
   'cmp.legend':'✓ 支持　~ 部分支持　✗ 不支持',
+  'mesh.h2':'接入 OpsAnt，自动成为 Agent Mesh 成员','mesh.p':'OpsMini 内嵌 Agent Mesh SDK。接入 OpsAnt 后无需额外配置，自动以 A2A 运维 Agent 入网，并把面板的 MCP 工具集发布给网格里的其它成员。',
+  'mesh.l1':'零配置入网：控制面地址、令牌、服务名与标签全部由 OpsAnt 在注册应答里下发','mesh.l2':'A2A 运维 Agent：其它成员可把任务委托给本机 AI Agent 执行','mesh.l3':'MCP 工具集随面板 MCP Server 开关发布，高危工具仍受管控','mesh.l4':'安全边界：入站委托按无人值守口径执行，需人工确认的操作直接拒绝，不能绕过审批','mesh.l5':'免入站端口：节点间 libp2p 直连或中继（端到端加密），只需出站访问 OpsAnt 4507 / 8012',
+  'mesh.d_opsant':'OpsAnt','mesh.d_node':'OpsMini 节点','mesh.d_node_sub':'自动发布 A2A + MCP','mesh.uri1':'A2A','mesh.uri2':'MCP','mesh.out':'只需出站 · 无需开放入站端口 · 端到端加密',
+  'mesh.k1t':'零配置','mesh.k1d':'照常填写「接入 OpsAnt」，Mesh 参数全部由 OpsAnt 下发，config.yaml 无需新增字段','mesh.k2t':'远程委托不越权','mesh.k2d':'confirm 级工具直接拒绝，只放行只读 / 自动级工具；MCP 高危工具仍受面板开关控制','mesh.k3t':'可追溯','mesh.k3d':'远端 MCP 调用审计记录调用方身份，A2A 会话标题带来源，任务出处一眼可查',
 },
 'en': {
   'title':'OpsMini — The AI Ops Agent That Lives on Your Server','foot.faq':'FAQ',
@@ -1195,6 +1270,10 @@ const I18N = {
   'cmp.r5':'Single binary, minutes to deploy',
   'cmp.r6':'Open source, no paid edition',
   'cmp.legend':'✓ yes　~ partial　✗ no',
+  'mesh.h2':'Connect to OpsAnt, become an Agent Mesh member automatically','mesh.p':'OpsMini embeds the Agent Mesh SDK. Once connected to OpsAnt there is nothing else to configure: it joins as an A2A ops agent and publishes its panel MCP toolset to the rest of the mesh.',
+  'mesh.l1':'Zero-config enrolment: control-plane URL, join token, service name and labels are all delivered by OpsAnt in the registration ack','mesh.l2':'A2A ops agent: other members can delegate tasks to the AI agent on this host','mesh.l3':'The MCP toolset is published alongside the panel MCP Server switch; high-risk tools stay gated','mesh.l4':'Safety boundary: inbound delegations run unattended — anything needing human confirmation is rejected and cannot bypass approval','mesh.l5':'No inbound ports: nodes talk over libp2p, direct or relayed (end-to-end encrypted); only outbound access to OpsAnt 4507 / 8012 is needed',
+  'mesh.d_opsant':'OpsAnt','mesh.d_node':'OpsMini node','mesh.d_node_sub':'publishes A2A + MCP automatically','mesh.uri1':'A2A','mesh.uri2':'MCP','mesh.out':'Outbound only · no inbound port to open · end-to-end encrypted',
+  'mesh.k1t':'Zero config','mesh.k1d':'Connect to OpsAnt as usual; every mesh parameter comes from OpsAnt and config.yaml gains no new fields','mesh.k2t':'Delegation cannot escalate','mesh.k2d':'Confirm-level tools are rejected outright; only read-only and automatic tools pass, and high-risk MCP tools stay behind the panel switch','mesh.k3t':'Traceable','mesh.k3d':'Remote MCP audits record the caller identity and A2A session titles carry the origin, so the source of a task is obvious',
 },
 'zh-TW': {
   'title':'OpsMini — 主機上的 AI 維運 Agent','foot.faq':'常見問題',
@@ -1303,6 +1382,10 @@ const I18N = {
   'cmp.r5':'單檔、分鐘級部署',
   'cmp.r6':'開源，無商業版',
   'cmp.legend':'✓ 支援　~ 部分支援　✗ 不支援',
+  'mesh.h2':'接入 OpsAnt，自動成為 Agent Mesh 成員','mesh.p':'OpsMini 內嵌 Agent Mesh SDK。接入 OpsAnt 後無需額外設定，自動以 A2A 運維 Agent 入網，並把面板的 MCP 工具集發布給網格裡的其它成員。',
+  'mesh.l1':'零設定入網：控制面位址、權杖、服務名與標籤全部由 OpsAnt 在註冊回應裡下發','mesh.l2':'A2A 運維 Agent：其它成員可把任務委託給本機 AI Agent 執行','mesh.l3':'MCP 工具集隨面板 MCP Server 開關發布，高危工具仍受管控','mesh.l4':'安全邊界：入站委託按無人值守口徑執行，需人工確認的操作直接拒絕，不能繞過審批','mesh.l5':'免入站埠：節點間 libp2p 直連或中繼（端到端加密），只需出站存取 OpsAnt 4507 / 8012',
+  'mesh.d_opsant':'OpsAnt','mesh.d_node':'OpsMini 節點','mesh.d_node_sub':'自動發布 A2A + MCP','mesh.uri1':'A2A','mesh.uri2':'MCP','mesh.out':'只需出站 · 無需開放入站埠 · 端到端加密',
+  'mesh.k1t':'零設定','mesh.k1d':'照常填寫「接入 OpsAnt」，Mesh 參數全部由 OpsAnt 下發，config.yaml 無需新增欄位','mesh.k2t':'遠端委託不越權','mesh.k2d':'confirm 級工具直接拒絕，只放行唯讀 / 自動級工具；MCP 高危工具仍受面板開關控制','mesh.k3t':'可追溯','mesh.k3d':'遠端 MCP 呼叫稽核記錄呼叫方身分，A2A 會話標題帶來源，任務出處一眼可查',
 },
 'ja': {
   'title':'OpsMini — サーバー上で動く AI 運用エージェント','foot.faq':'よくある質問',
@@ -1411,6 +1494,10 @@ const I18N = {
   'cmp.r5':'単一ファイル・数分で導入',
   'cmp.r6':'オープンソース・商用版なし',
   'cmp.legend':'✓ 対応　~ 一部対応　✗ 非対応',
+  'mesh.h2':'OpsAnt に接続するだけで Agent Mesh のメンバーに','mesh.p':'OpsMini は Agent Mesh SDK を内蔵しています。OpsAnt に接続すれば追加設定なしで A2A 運用エージェントとして参加し、パネルの MCP ツールセットをメッシュ内の他のメンバーへ公開します。',
+  'mesh.l1':'ゼロ設定で参加：コントロールプレーンの URL、参加トークン、サービス名、ラベルはすべて OpsAnt が登録応答で配布','mesh.l2':'A2A 運用エージェント：他のメンバーがこのホストの AI エージェントへタスクを委託できます','mesh.l3':'MCP ツールセットはパネルの MCP Server スイッチに従って公開され、高危険ツールは引き続き制限されます','mesh.l4':'安全境界：受信した委託は無人実行の方針で動き、人手の確認が必要な操作は直接拒否。承認をバイパスできません','mesh.l5':'インバウンドポート不要：ノード間は libp2p で直結またはリレー（エンドツーエンド暗号化）。OpsAnt の 4507 / 8012 へのアウトバウンドのみ',
+  'mesh.d_opsant':'OpsAnt','mesh.d_node':'OpsMini ノード','mesh.d_node_sub':'A2A + MCP を自動公開','mesh.uri1':'A2A','mesh.uri2':'MCP','mesh.out':'アウトバウンドのみ · インバウンドポート不要 · エンドツーエンド暗号化',
+  'mesh.k1t':'ゼロ設定','mesh.k1d':'いつもどおり「OpsAnt に接続」するだけ。Mesh のパラメータはすべて OpsAnt が配布し、config.yaml に新しい項目はありません','mesh.k2t':'遠隔委託でも権限を超えない','mesh.k2d':'confirm 級のツールは直接拒否し、読み取り専用・自動級のみ許可。高危険な MCP ツールはパネルのスイッチで制限されます','mesh.k3t':'追跡可能','mesh.k3d':'遠隔 MCP 呼び出しの監査は呼び出し元を記録し、A2A のセッションタイトルにも出所が入るため、タスクの出所を一目で確認できます',
 },
 'ko': {
   'title':'OpsMini — 서버 위에서 사는 AI 운영 에이전트','foot.faq':'FAQ',
@@ -1519,6 +1606,10 @@ const I18N = {
   'cmp.r5':'단일 파일, 몇 분 만에 배포',
   'cmp.r6':'오픈소스, 상용판 없음',
   'cmp.legend':'✓ 지원　~ 부분 지원　✗ 미지원',
+  'mesh.h2':'OpsAnt에 연결하면 Agent Mesh 멤버가 됩니다','mesh.p':'OpsMini는 Agent Mesh SDK를 내장합니다. OpsAnt에 연결하면 추가 설정 없이 A2A 운영 에이전트로 참여하고, 패널의 MCP 도구 모음을 메시의 다른 멤버에게 게시합니다.',
+  'mesh.l1':'제로 설정 가입: 컨트롤 플레인 주소, 가입 토큰, 서비스 이름, 레이블은 모두 OpsAnt가 등록 응답으로 내려줍니다','mesh.l2':'A2A 운영 에이전트: 다른 멤버가 이 호스트의 AI 에이전트에 작업을 위임할 수 있습니다','mesh.l3':'MCP 도구 모음은 패널의 MCP Server 스위치에 따라 게시되며, 고위험 도구는 계속 제한됩니다','mesh.l4':'보안 경계: 인바운드 위임은 무인 실행 정책을 따르며, 사람 확인이 필요한 작업은 바로 거부되고 승인을 우회할 수 없습니다','mesh.l5':'인바운드 포트 불필요: 노드 간에는 libp2p로 직접 연결하거나 릴레이(종단 간 암호화)하며, OpsAnt의 4507 / 8012로 나가는 접근만 필요합니다',
+  'mesh.d_opsant':'OpsAnt','mesh.d_node':'OpsMini 노드','mesh.d_node_sub':'A2A + MCP 자동 게시','mesh.uri1':'A2A','mesh.uri2':'MCP','mesh.out':'아웃바운드만 · 인바운드 포트 불필요 · 종단 간 암호화',
+  'mesh.k1t':'제로 설정','mesh.k1d':'평소대로 "OpsAnt 연결"만 하면 됩니다. Mesh 파라미터는 OpsAnt가 모두 내려주고 config.yaml에 새 필드는 없습니다','mesh.k2t':'원격 위임도 권한을 넘지 못함','mesh.k2d':'confirm 등급 도구는 바로 거부하고 읽기 전용/자동 등급만 허용합니다. 고위험 MCP 도구는 패널 스위치로 계속 제어됩니다','mesh.k3t':'추적 가능','mesh.k3d':'원격 MCP 호출 감사에 호출자 신원이 기록되고 A2A 세션 제목에 출처가 붙어 작업 출처를 한눈에 확인할 수 있습니다',
 },
 'th': {
   'title':'OpsMini — AI Ops Agent ที่อยู่บนเซิร์ฟเวอร์ของคุณ','foot.faq':'คำถามที่พบบ่อย',
@@ -1627,6 +1718,10 @@ const I18N = {
   'cmp.r5':'ไฟล์เดียว ติดตั้งไม่กี่นาที',
   'cmp.r6':'โอเพนซอร์ส ไม่มีรุ่นเชิงพาณิชย์',
   'cmp.legend':'✓ รองรับ　~ รองรับบางส่วน　✗ ไม่รองรับ',
+  'mesh.h2':'เชื่อมต่อ OpsAnt แล้วเป็นสมาชิก Agent Mesh โดยอัตโนมัติ','mesh.p':'OpsMini ฝัง Agent Mesh SDK ไว้ในตัว เมื่อเชื่อมต่อ OpsAnt แล้วไม่ต้องตั้งค่าเพิ่มเติม จะเข้าร่วมเป็น A2A ops agent และเผยแพร่ชุดเครื่องมือ MCP ของพาเนลให้สมาชิกอื่นในเมช',
+  'mesh.l1':'เข้าร่วมแบบไม่ต้องตั้งค่า: ที่อยู่คอนโทรลเพลน โทเค็น ชื่อบริการ และเลเบล ออกโดย OpsAnt ในคำตอบการลงทะเบียน','mesh.l2':'A2A ops agent: สมาชิกอื่นมอบหมายงานให้ AI agent บนโฮสต์นี้ทำงานได้','mesh.l3':'ชุดเครื่องมือ MCP เผยแพร่ตามสวิตช์ MCP Server ของพาเนล เครื่องมือความเสี่ยงสูงยังถูกจำกัด','mesh.l4':'ขอบเขตความปลอดภัย: งานที่ถูกมอบหมายขาเข้าทำงานแบบไม่มีคนดูแล การกระทำที่ต้องยืนยันจากมนุษย์จะถูกปฏิเสธทันที ข้ามการอนุมัติไม่ได้','mesh.l5':'ไม่ต้องเปิดพอร์ตขาเข้า: ระหว่างโหนดใช้ libp2p เชื่อมตรงหรือผ่านรีเลย์ (เข้ารหัสต้นทางถึงปลายทาง) ต้องการแค่ขาออกไป OpsAnt 4507 / 8012',
+  'mesh.d_opsant':'OpsAnt','mesh.d_node':'โหนด OpsMini','mesh.d_node_sub':'เผยแพร่ A2A + MCP อัตโนมัติ','mesh.uri1':'A2A','mesh.uri2':'MCP','mesh.out':'ขาออกเท่านั้น · ไม่ต้องเปิดพอร์ตขาเข้า · เข้ารหัสต้นทางถึงปลายทาง',
+  'mesh.k1t':'ไม่ต้องตั้งค่า','mesh.k1d':'กรอก "เชื่อมต่อ OpsAnt" ตามปกติ พารามิเตอร์ Mesh ทั้งหมดออกโดย OpsAnt และ config.yaml ไม่มีฟิลด์ใหม่','mesh.k2t':'การมอบหมายระยะไกลไม่เกินสิทธิ์','mesh.k2d':'เครื่องมือระดับ confirm ถูกปฏิเสธทันที อนุญาตเฉพาะอ่านอย่างเดียว/อัตโนมัติ เครื่องมือ MCP ความเสี่ยงสูงยังควบคุมด้วยสวิตช์พาเนล','mesh.k3t':'ตรวจสอบย้อนหลังได้','mesh.k3d':'การตรวจสอบการเรียก MCP ระยะไกลบันทึกผู้เรียก และชื่อเซสชัน A2A มีแหล่งที่มา มองเห็นที่มาของงานได้ทันที',
 },
 'de': {
   'title':'OpsMini — Der KI-Betriebsagent auf Ihrem Server','foot.faq':'FAQ',
@@ -1735,6 +1830,10 @@ const I18N = {
   'cmp.r5':'Eine Binary, in Minuten deployt',
   'cmp.r6':'Open Source, keine Kaufedition',
   'cmp.legend':'✓ ja　~ teils　✗ nein',
+  'mesh.h2':'Mit OpsAnt verbinden und automatisch Agent-Mesh-Mitglied werden','mesh.p':'OpsMini bettet das Agent-Mesh-SDK ein. Nach dem Verbinden mit OpsAnt ist nichts weiter zu konfigurieren: Es tritt als A2A-Betriebsagent bei und veröffentlicht das MCP-Toolset des Panels für den Rest des Mesh.',
+  'mesh.l1':'Nullkonfiguration: Control-Plane-URL, Beitrittstoken, Dienstname und Labels liefert OpsAnt im Registrierungs-Ack','mesh.l2':'A2A-Betriebsagent: Andere Mitglieder können Aufgaben an den KI-Agenten dieses Hosts delegieren','mesh.l3':'Das MCP-Toolset wird nach dem MCP-Server-Schalter des Panels veröffentlicht; risikoreiche Tools bleiben begrenzt','mesh.l4':'Sicherheitsgrenze: Eingehende Delegationen laufen unbeaufsichtigt — was menschliche Bestätigung braucht, wird direkt abgelehnt und kann die Freigabe nicht umgehen','mesh.l5':'Keine eingehenden Ports: Knoten kommunizieren per libp2p direkt oder über Relay (Ende-zu-Ende-verschlüsselt); nur ausgehender Zugriff auf OpsAnt 4507 / 8012 nötig',
+  'mesh.d_opsant':'OpsAnt','mesh.d_node':'OpsMini-Knoten','mesh.d_node_sub':'veröffentlicht A2A + MCP automatisch','mesh.uri1':'A2A','mesh.uri2':'MCP','mesh.out':'Nur ausgehend · kein eingehender Port · Ende-zu-Ende-verschlüsselt',
+  'mesh.k1t':'Nullkonfiguration','mesh.k1d':'Wie gewohnt „Mit OpsAnt verbinden“ — alle Mesh-Parameter kommen von OpsAnt, config.yaml erhält keine neuen Felder','mesh.k2t':'Delegation kann nicht eskalieren','mesh.k2d':'Tools der Stufe confirm werden direkt abgelehnt, nur Lese- und automatische Tools sind erlaubt; risikoreiche MCP-Tools bleiben hinter dem Panel-Schalter','mesh.k3t':'Nachvollziehbar','mesh.k3d':'Remote-MCP-Audits nennen den Aufrufer, und A2A-Sitzungstitel tragen die Herkunft — die Quelle einer Aufgabe ist sofort erkennbar',
 }
 };
 
