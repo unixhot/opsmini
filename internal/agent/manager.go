@@ -32,6 +32,9 @@ type Manager struct {
 	// embedded member regardless of how many times the link restarted.
 	meshEnrolled func() bool
 	meshHandler  func(*MeshConfig)
+	// settings is carried across reconnects so every Client can persist AI
+	// config pushes without depending on the service layer.
+	settings SettingStore
 }
 
 // NewManager creates an Agent lifecycle manager. instanceID is the panel's
@@ -69,6 +72,7 @@ func (m *Manager) Start(cfg Config) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cl := New(cfg, m.hostname, m.version, m.instanceID)
 	cl.SetControls(m.ctrl.plugin)
+	cl.SetSettings(m.settings)
 	handler := m.meshHandler
 	cl.SetMeshWiring(m.meshEnrolled, func(mc *MeshConfig) {
 		if handler != nil {
@@ -94,6 +98,15 @@ func (m *Manager) SetMeshWiring(enrolled func() bool, onMesh func(*MeshConfig)) 
 	defer m.mu.Unlock()
 	m.meshEnrolled = enrolled
 	m.meshHandler = onMesh
+}
+
+// SetSettings registers the panel settings store used to persist pushed AI
+// config. Call before Start; it is handed to every Client the reconnect loop
+// creates.
+func (m *Manager) SetSettings(s SettingStore) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.settings = s
 }
 
 // Identity returns the agent's base identity (hostname, version, instance ID).

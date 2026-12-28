@@ -2,6 +2,22 @@
 
 Change records for each version.
 
+## v1.6.1 (2026-12-28)
+
+This release adds **bulk AI configuration**: once connected to OpsAnt, the provider, model and API key can be pushed to all (or selected) OpsMini nodes from OpsAnt "System Settings -> AI Config" in one action, instead of configuring each panel by hand.
+
+### New
+
+- **Automatic inheritance**: a new or reconnecting node inherits the current OpsAnt AI config on registration, so no manual sync is needed after onboarding
+- **Overwrite policy**: when a node already has an API key, choose "overwrite" (default) or "skip"; skip still updates the other fields
+- **Secure transport**: the API key is sealed with a key derived from the shared token before crossing gRPC; acks and the UI show only a non-reversible fingerprint
+- **Revision idempotency**: each config carries a monotonic revision, nodes ignore duplicate or older pushes, and offline nodes catch up on registration
+
+### Upgrade notes
+
+- Requires the matching OpsAnt v2.4.0 image; nodes older than v1.6.1 are reported as "upgrade required" and receive no push
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash`; Windows: `irm https://opsmini.com/install.ps1 | iex` in an administrator PowerShell
+
 ## v1.6.0 (2026-12-27)
 
 The headline of this release is **Agent Mesh connectivity**: once connected to OpsAnt, OpsMini automatically becomes an Agent Mesh member — it can take ops tasks delegated by other members, and it publishes its panel MCP toolset onto the mesh. Three fixes ride along: zombie bash processes from the web terminal, SQLite lock contention at startup, and a login rate-limit bypass.

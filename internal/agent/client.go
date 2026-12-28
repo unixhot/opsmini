@@ -84,6 +84,9 @@ type Client struct {
 	// onMesh receives the Agent Mesh enrollment carried by RegisterAck.mesh.
 	// Nil when the server predates mesh support (or no mesh is configured).
 	onMesh func(*MeshConfig)
+	// settings is the panel's settings store used to persist pushed AI config.
+	// Nil means this Agent does not advertise config_capable (pre-v1.6.1 behaviour).
+	settings SettingStore
 }
 
 // New creates an Agent client. hostname is usually os.Hostname(); version is the build
@@ -108,6 +111,10 @@ func (c *Client) SetMeshWiring(enrolled func() bool, onMesh func(*MeshConfig)) {
 	c.meshEnrolled = enrolled
 	c.onMesh = onMesh
 }
+
+// SetSettings wires the panel settings store. Without it the Agent does not
+// advertise config_capable and OpsAnt will not push AI config to it.
+func (c *Client) SetSettings(s SettingStore) { c.settings = s }
 
 // Run connects and reconnects until ctx is cancelled. Safe to call once per process.
 func (c *Client) Run(ctx context.Context) {
@@ -164,15 +171,16 @@ func (c *Client) connect(ctx context.Context) error {
 	}
 	if err := stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Register{
 		Register: &agentpb.Register{
-			Token:        c.cfg.Token,
-			Hostname:     c.hostname,
-			Version:      c.version,
-			Os:           runtime.GOOS,
-			Arch:         runtime.GOARCH,
-			PanelPort:    c.panelPort,
-			AgentId:      c.instanceID,
-			MeshCapable:  true,
-			MeshEnrolled: enrolled,
+			Token:         c.cfg.Token,
+			Hostname:      c.hostname,
+			Version:       c.version,
+			Os:            runtime.GOOS,
+			Arch:          runtime.GOARCH,
+			PanelPort:     c.panelPort,
+			AgentId:       c.instanceID,
+			MeshCapable:   true,
+			MeshEnrolled:  enrolled,
+			ConfigCapable: c.settings != nil,
 		},
 	}}); err != nil {
 		return err
@@ -230,6 +238,12 @@ func (c *Client) connect(ctx context.Context) error {
 		}
 	}()
 
+	// A capable Agent inherits the current global AI config on registration.
+	// sendCh already exists here, so the ConfigAck can flow back immediately.
+	if inherited := ack.GetAiConfig(); inherited != nil {
+		c.sendConfigAck(inherited, sendCh)
+	}
+
 	// Receive loop: dispatch tasks to worker goroutines; results flow back via sendCh.
 	for {
 		msg, err := stream.Recv()
@@ -246,6 +260,8 @@ func (c *Client) connect(ctx context.Context) error {
 			go c.handlePullFile(ctx, p.PullFile, sendCh)
 		case *agentpb.ServerMessage_PluginTask:
 			go c.handlePluginTask(ctx, p.PluginTask, sendCh)
+		case *agentpb.ServerMessage_ApplyConfig:
+			go c.sendConfigAck(p.ApplyConfig.GetConfig(), sendCh)
 		case *agentpb.ServerMessage_Ping:
 			sendCh <- &agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Heartbeat{
 				Heartbeat: &agentpb.Heartbeat{AgentId: ack.AgentId, Timestamp: time.Now().Unix()},

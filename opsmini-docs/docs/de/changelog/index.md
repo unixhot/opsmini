@@ -2,6 +2,22 @@
 
 Änderungsaufzeichnungen der einzelnen Versionen.
 
+## v1.6.1 (2026-12-28)
+
+Dieses Release ergänzt die **Massenverteilung der AI-Konfiguration**: Nach der Verbindung mit OpsAnt können Anbieter, Modell und API-Key in OpsAnt unter „Systemeinstellungen → AI-Konfiguration" in einem Vorgang an alle (oder ausgewählte) OpsMini-Knoten verteilt werden.
+
+### Neu
+
+- **Automatische Vererbung**: neue oder neu verbundene Knoten übernehmen die aktuelle AI-Konfiguration bei der Registrierung
+- **Überschreibungsstrategie**: bei vorhandenem API-Key wahlweise „überschreiben" (Standard) oder „überspringen"; andere Felder werden trotzdem aktualisiert
+- **Sichere Übertragung**: der API-Key wird mit einem aus dem gemeinsamen Token abgeleiteten Schlüssel verschlüsselt; Quittungen und UI zeigen nur einen nicht umkehrbaren Fingerabdruck
+- **Revisions-Idempotenz**: monoton steigende Revision, doppelte oder ältere Verteilungen werden ignoriert, offline Knoten holen bei der Registrierung auf
+
+### Upgrade-Hinweise
+
+- Erfordert das passende OpsAnt-v2.4.0-Image; Knoten älter als v1.6.1 werden als „Upgrade erforderlich" gemeldet
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash`; Windows: `irm https://opsmini.com/install.ps1 | iex` in einer Administrator-PowerShell
+
 ## v1.6.0 (2026-12-27)
 
 Das Hauptthema dieser Version ist die **Agent-Mesh-Anbindung**: Sobald OpsMini mit OpsAnt verbunden ist, wird es automatisch Mitglied im Agent Mesh — es nimmt von anderen Mitgliedern delegierte Betriebsaufgaben an und veröffentlicht das MCP-Toolset des Panels im Mesh. Dazu kommen drei Fehlerbehebungen: Zombie-bash-Prozesse des Web-Terminals, SQLite-Lock-Konflikte beim Start und ein Umgehen des Login-Rate-Limits.

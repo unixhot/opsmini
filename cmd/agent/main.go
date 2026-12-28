@@ -91,6 +91,8 @@ func main() {
 	log.Printf("OpsMini instance id: %s", instanceID)
 
 	agentMgr := agent.NewManager(hostname, version, instanceID)
+	// v1.6.1: the Agent persists AI config pushed by OpsAnt into panel settings.
+	agentMgr.SetSettings(settingSvc)
 
 	// 服务托管：systemd 下等价于监听 SIGTERM，Windows 下由 SCM 控制停启。
 	if err := daemon.Run(serviceName, func(ctx context.Context) error {

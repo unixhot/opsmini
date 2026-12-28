@@ -33,6 +33,7 @@ message AgentMessage {
     FileChunkAck file_ack = 4; // 文件下发分片确认（断点续传）
     FileChunkData file_data = 5; // 文件拉取的分片数据（Agent -> Server）
     PluginResult plugin_result = 7;     // 插件任务执行/状态回报
+    ConfigAck config_ack = 8;           // AI 配置下发结果回报（v1.6.1）
   }
 }
 
@@ -50,6 +51,7 @@ message ServerMessage {
     Ping ping = 4;                 // 心跳探测
     PullFileTask pull_file = 5;    // 文件拉取（请求 Agent 上传指定路径文件）
     PluginTask plugin_task = 7;    // 插件管理任务下发
+    ApplyConfig apply_config = 8;  // 批量下发 AI 配置（v1.6.1）
   }
 }
 
@@ -69,6 +71,8 @@ message Register {
   // 凭证，无需再签发 bootstrap token。旧 Server 忽略未知字段，行为不变。
   bool mesh_capable = 8;
   bool mesh_enrolled = 9;
+  // 10: 支持接收 AI 配置下发（ApplyConfig / RegisterAck.ai_config）。v1.6.1 起置 true。
+  bool config_capable = 10;
 }
 
 // RegisterAck 注册确认（Server -> Agent）。
@@ -79,6 +83,44 @@ message RegisterAck {
   // 4: Agent Mesh 入网配置。仅当 Server 支持 Mesh 且 Agent 标记 mesh_capable 时下发；
   // 旧 Server 留空，Agent 退化为仅 gRPC 接入。
   MeshEnrollment mesh = 4;
+  // 5: 全局 AI 配置。新节点注册/重连时自动继承，无需再手工同步一次。
+  AIConfig ai_config = 5;
+}
+
+// ===== AI 配置批量下发（OpsAnt -> OpsMini，v1.6.1）=====
+//
+// API Key 不以明文走 4507 明文 gRPC：由 server_token 派生 AES-256-GCM 密钥，
+// 只传 nonce + ciphertext；回报与前端展示只使用 fingerprint，不回明文。
+
+// AIConfig 是一次下发/继承的 AI 配置。
+message AIConfig {
+  int64 revision = 1;          // 单调递增版本号，Agent 忽略 <= 本地已应用版本（除非 force）
+  string provider = 2;         // openai | anthropic | azure | gemini ...
+  string base_url = 3;
+  string model = 4;
+  bool enabled = 5;
+  bytes api_key_nonce = 6;     // AES-GCM nonce（12 字节）
+  bytes api_key_ciphertext = 7;// 加密后的 API Key（空表示不下发/清空 key）
+  string fingerprint = 8;      // sha256(api_key) 前 12 位，用于比对与展示
+  bool clear = 9;              // 清除节点本地 AI 配置
+  // api_key_policy: 节点上已存在 API Key 时的策略。
+  //   overwrite（默认/空）= 覆盖；skip = 保留本地 Key，仅更新其它字段。
+  string api_key_policy = 10;
+  bool force = 11;             // 忽略本地 revision 强制重新应用
+}
+
+// ApplyConfig 主动下发一条 AI 配置。
+message ApplyConfig {
+  AIConfig config = 1;
+}
+
+// ConfigAck 是 Agent 应用配置后的回报。
+message ConfigAck {
+  int64 revision = 1;
+  bool ok = 2;
+  string error = 3;
+  string fingerprint = 4; // 实际生效的 Key 指纹（不回明文）
+  string action = 5;      // applied | skipped | unchanged | cleared
 }
 
 // MeshEnrollment 是 OpsAnt 在注册应答中下发的 Agent Mesh 入网配置。

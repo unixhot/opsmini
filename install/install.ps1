@@ -24,7 +24,7 @@ param(
     [string]$BaseUrl = "",
     # 二进制下载地址，优先级最高；一般不用填
     [string]$BinaryUrl = "",
-    [string]$Version = "v1.6.0",
+    [string]$Version = "v1.6.1",
     # 接入 OpsAnt 的 OpsMini Server（host:port）与 token。
     # 给了这两项，服务启动后自己就会注册，不需要装完再进面板手工填一遍。
     [string]$ServerAddr = "",
