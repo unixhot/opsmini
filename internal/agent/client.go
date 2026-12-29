@@ -178,9 +178,11 @@ func (c *Client) connect(ctx context.Context) error {
 			Arch:          runtime.GOARCH,
 			PanelPort:     c.panelPort,
 			AgentId:       c.instanceID,
-			MeshCapable:   true,
-			MeshEnrolled:  enrolled,
-			ConfigCapable: c.settings != nil,
+			MeshCapable:     true,
+			MeshEnrolled:    enrolled,
+			ConfigCapable:   c.settings != nil,
+			ExporterCapable: c.settings != nil,
+			AdvertiseAddrs:  c.advertiseAddrs(),
 		},
 	}}); err != nil {
 		return err
@@ -243,6 +245,10 @@ func (c *Client) connect(ctx context.Context) error {
 	if inherited := ack.GetAiConfig(); inherited != nil {
 		c.sendConfigAck(inherited, sendCh)
 	}
+	// 纳管即默认开启认证：注册/重连时继承本节点已有的采集凭据。
+	if inherited := ack.GetExporterConfig(); inherited != nil {
+		c.sendExporterAck(inherited, sendCh)
+	}
 
 	// Receive loop: dispatch tasks to worker goroutines; results flow back via sendCh.
 	for {
@@ -262,6 +268,8 @@ func (c *Client) connect(ctx context.Context) error {
 			go c.handlePluginTask(ctx, p.PluginTask, sendCh)
 		case *agentpb.ServerMessage_ApplyConfig:
 			go c.sendConfigAck(p.ApplyConfig.GetConfig(), sendCh)
+		case *agentpb.ServerMessage_ApplyExporterConfig:
+			go c.sendExporterAck(p.ApplyExporterConfig.GetConfig(), sendCh)
 		case *agentpb.ServerMessage_Ping:
 			sendCh <- &agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Heartbeat{
 				Heartbeat: &agentpb.Heartbeat{AgentId: ack.AgentId, Timestamp: time.Now().Unix()},

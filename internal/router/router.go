@@ -715,7 +715,11 @@ func New(cfg *config.Config, db *gorm.DB, metrics *service.MetricCollector, vers
 		// Deliberately registered on the engine rather than on `root`: a secure
 		// entry prefix must not move /metrics, or a Prometheus scrape config
 		// written for windows_exporter/node_exporter stops working.
-		r.GET("/metrics", middleware.MetricsAuth(metricsCreds), func(c *gin.Context) {
+		metricsCIDRs := func() string {
+			v, _ := settingSvc.Get("metrics_allowed_cidrs")
+			return v
+		}
+		r.GET("/metrics", middleware.MetricsAuth(metricsCreds, metricsCIDRs), func(c *gin.Context) {
 			// windows_exporter compatibility first (Windows only), then the
 			// panel's own node_exporter-style families and plugin metrics. All
 			// three share the endpoint so a single scrape collects everything.

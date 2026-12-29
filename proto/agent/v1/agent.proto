@@ -34,6 +34,7 @@ message AgentMessage {
     FileChunkData file_data = 5; // 文件拉取的分片数据（Agent -> Server）
     PluginResult plugin_result = 7;     // 插件任务执行/状态回报
     ConfigAck config_ack = 8;           // AI 配置下发结果回报（v1.6.1）
+    ExporterAck exporter_ack = 9;      // 监控采集配置下发结果回报（v1.6.2）
   }
 }
 
@@ -52,6 +53,7 @@ message ServerMessage {
     PullFileTask pull_file = 5;    // 文件拉取（请求 Agent 上传指定路径文件）
     PluginTask plugin_task = 7;    // 插件管理任务下发
     ApplyConfig apply_config = 8;  // 批量下发 AI 配置（v1.6.1）
+    ApplyExporterConfig apply_exporter_config = 9; // 下发监控采集配置（v1.6.2）
   }
 }
 
@@ -73,6 +75,12 @@ message Register {
   bool mesh_enrolled = 9;
   // 10: 支持接收 AI 配置下发（ApplyConfig / RegisterAck.ai_config）。v1.6.1 起置 true。
   bool config_capable = 10;
+  // 11: 支持接收监控采集配置下发（ApplyExporterConfig / RegisterAck.exporter_config）。
+  // v1.6.2 起置 true；旧 Server 忽略该字段，行为不变。
+  bool exporter_capable = 11;
+  // 12: 面板可达地址候选，供 OpsAnt 选择 Prometheus 抓取地址。
+  // key 为 internal / external / hostname，value 为 IP 或主机名；空值表示不上报。
+  map<string, string> advertise_addrs = 12;
 }
 
 // RegisterAck 注册确认（Server -> Agent）。
@@ -85,6 +93,9 @@ message RegisterAck {
   MeshEnrollment mesh = 4;
   // 5: 全局 AI 配置。新节点注册/重连时自动继承，无需再手工同步一次。
   AIConfig ai_config = 5;
+  // 6: 本节点的监控采集配置（每台凭据不同，按 agent_id 查找）。
+  // 新节点注册/重连时自动继承，实现「纳管即默认开启认证」。
+  ExporterConfig exporter_config = 6;
 }
 
 // ===== AI 配置批量下发（OpsAnt -> OpsMini，v1.6.1）=====
@@ -121,6 +132,46 @@ message ConfigAck {
   string error = 3;
   string fingerprint = 4; // 实际生效的 Key 指纹（不回明文）
   string action = 5;      // applied | skipped | unchanged | cleared
+}
+
+// ===== 监控采集配置下发（OpsAnt -> OpsMini，v1.6.2）=====
+//
+// OpsMini 面板本来就支持 /metrics 免认证（用户独立接其它 Prometheus 的场景）；
+// OpsAnt 纳管链路则默认开启 Basic Auth：密码由 OpsAnt 随机生成，经 4508
+// 控制面用 server_token 派生密钥 AES-256-GCM 加密后走 4507 gRPC，
+// 回报与前端只展示 fingerprint。用户可在面板手动清空 metrics_user/metrics_pass
+// 关闭认证，此时 ExporterAck.auth_enabled=false，OpsAnt 不注册免认证抓取目标。
+
+// ExporterConfig 是一次下发/继承的采集配置。
+message ExporterConfig {
+  string agent_id = 1;            // 目标节点（每台凭据不同，用于注册继承时查找）
+  int64 revision = 2;             // 单调递增版本号，Agent 忽略 <= 本地已应用版本（除非 force）
+  bool enabled = 3;              // 是否开启认证采集；false/clear 时清空本地凭据
+  int32 port = 4;                // 面板 /metrics 端口，默认 8888
+  string username = 5;           // Basic Auth 用户名
+  bytes password_nonce = 6;      // AES-256-GCM nonce（12 字节）
+  bytes password_ciphertext = 7; // 加密后的密码（空表示不下发/清空）
+  string fingerprint = 8;        // sha256(password) 前 12 位，用于比对与展示
+  string allowed_cidrs = 9;      // 可选，逗号分隔的 CIDR 白名单
+  bool force = 10;               // 忽略本地 revision 强制重新应用
+  bool clear = 11;               // 关闭认证并清空本地凭据（用户主动关闭场景）
+}
+
+// ApplyExporterConfig 主动下发一条采集配置。
+message ApplyExporterConfig {
+  ExporterConfig config = 1;
+}
+
+// ExporterAck 是 Agent 应用采集配置后的回报。
+message ExporterAck {
+  int64 revision = 1;
+  bool ok = 2;
+  string error = 3;
+  string fingerprint = 4;   // 实际生效的密码指纹（不回明文）
+  string action = 5;        // applied | skipped | unchanged | cleared | disabled
+  bool auth_enabled = 6;    // 当前 /metrics 是否启用了认证（用户手动关闭后为 false）
+  int32 port = 7;          // 当前面板端口
+  map<string, string> advertise_addrs = 8; // 上报可达地址候选
 }
 
 // MeshEnrollment 是 OpsAnt 在注册应答中下发的 Agent Mesh 入网配置。
