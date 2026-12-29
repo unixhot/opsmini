@@ -2,6 +2,23 @@
 
 各バージョンの変更記録。
 
+## v1.6.2（2026-12-29）
+
+**認証付きメトリクス収集の自動設定**を追加しました。OpsAnt に接続すると各ノードの `/metrics` に Basic Auth が既定で有効になり、ランダム生成された認証情報が暗号化チャネル経由で配布されるため、登録後すぐに監視グラフへデータが表示されます。
+
+### 新機能
+
+- **登録時に認証を既定で有効化**：登録/再接続時にノード固有の暗号化済み認証情報を自動継承。ノードごとに異なるパスワード、UI には不可逆フィンガープリントのみ表示
+- **無効化も可能**：パネルは従来どおり `/metrics` の認証なし利用をサポート（単独の Prometheus など）。ユーザーが認証情報を削除した場合、OpsAnt は認証なしターゲットを登録せず、強制的に戻すこともありません
+- **gRPC 拡張**：`ExporterConfig` / `ApplyExporterConfig` / `ExporterAck` と `exporter_capable` を追加。token 由来の AES-256-GCM 暗号化と revision 冪等を再利用
+- **任意の CIDR 許可リスト**：Basic Auth と併用して `/metrics` のアクセス元を制限可能
+
+### アップグレード
+
+- 対応する OpsAnt v2.4.0 イメージ（新制御面・フロントエンド）が必要。v1.6.2 未満のノードには認証情報を配布せず、スクレイプ対象にも登録しません
+- 監視グラフはノードの一意 ID（`opsmini-xxxxxxxxxxxx`）でクエリし、UI にはホスト名と IP を表示
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash`／Windows: 管理者 PowerShell で `irm https://opsmini.com/install.ps1 | iex`
+
 ## v1.6.1（2026-12-28）
 
 本版では **AI 設定の一括配布** を追加しました。OpsAnt に接続すると、OpsAnt の「システム設定 → AI 設定」からプロバイダー・モデル・API Key を全ノード（または選択したノード）へ一度に配布でき、パネルごとの手作業が不要になります。

@@ -2,6 +2,23 @@
 
 各版本變更記錄。
 
+## v1.6.2（2026-12-29）
+
+本版新增 **監控採集認證設定下發**：接入 OpsAnt 後預設為每台節點開啟 `/metrics` 的 Basic Auth，憑證由 OpsAnt 隨機產生並經加密通道下發，納管完成後監控圖表即可看到資料。
+
+### 新功能
+
+- **納管即預設開啟認證**：註冊/重連時自動繼承該節點的加密憑證，無須手動同步；每台密碼不同，介面只顯示不可逆指紋
+- **仍可自行關閉**：面板本來就支援 `/metrics` 免認證，使用者可在面板手動清空憑證（例如獨立接入其它 Prometheus）；此時 OpsAnt 不會註冊免認證抓取目標，也不會強行覆蓋
+- **gRPC 擴充**：新增 `ExporterConfig` / `ApplyExporterConfig` / `ExporterAck` 與 `exporter_capable` 能力位，沿用 token 衍生金鑰的 AES-256-GCM 加密與 revision 冪等
+- **可選存取白名單**：支援為 `/metrics` 設定 CIDR 白名單，搭配 Basic Auth 限縮採集來源
+
+### 升級說明
+
+- 需要 OpsAnt v2.4.0 配套映像（含新控制面與前端）；低於 v1.6.2 的節點不會收到採集憑證，也不會被註冊為抓取目標
+- 監控圖表以節點唯一識別碼（`opsmini-xxxxxxxxxxxx`）查詢，介面仍顯示主機名稱與 IP
+- Linux：`curl -fsSL https://opsmini.com/install.sh | sudo bash`；Windows：系統管理員 PowerShell 執行 `irm https://opsmini.com/install.ps1 | iex`
+
 ## v1.6.1（2026-12-28）
 
 本版新增 **AI 設定批次下發**：接入 OpsAnt 後，可在 OpsAnt「系統設定 → AI 設定」一次把服務商、模型與 API Key 下發到全部（或選取的）OpsMini 節點，無需逐台登入面板設定。

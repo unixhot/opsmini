@@ -2,6 +2,23 @@
 
 Änderungsaufzeichnungen der einzelnen Versionen.
 
+## v1.6.2 (2026-12-29)
+
+Neu: **authentifizierte Metrik-Erfassung**. Nach der Aufnahme in OpsAnt wird Basic Auth für `/metrics` pro Knoten standardmäßig aktiviert; zufällig erzeugte Zugangsdaten werden verschlüsselt übertragen, sodass Diagramme direkt nach der Aufnahme Daten zeigen.
+
+### Neu
+
+- **Auth standardmäßig aktiv**: Registrierung/Reconnect übernimmt die versiegelten Zugangsdaten automatisch; ein Passwort pro Knoten, nur ein nicht umkehrbarer Fingerabdruck wird angezeigt
+- **Weiterhin abschaltbar**: Das Panel unterstützt `/metrics` weiterhin ohne Authentifizierung (z. B. für ein eigenständiges Prometheus). Löscht ein Benutzer die Zugangsdaten, registriert OpsAnt kein unauthentifiziertes Ziel und setzt es nicht zurück
+- **gRPC-Erweiterung**: `ExporterConfig` / `ApplyExporterConfig` / `ExporterAck` und `exporter_capable`, mit token-abgeleiteter AES-256-GCM-Verschlüsselung und Revision-Idempotenz
+- **Optionale CIDR-Allowlist** für `/metrics` zusätzlich zu Basic Auth
+
+### Upgrade
+
+- Passendes OpsAnt-v2.4.0-Image (neue Control Plane und Frontend) erforderlich; Knoten vor v1.6.2 erhalten keine Zugangsdaten und werden nicht als Scrape-Ziel registriert
+- Diagramme fragen über die eindeutige Knoten-ID (`opsmini-xxxxxxxxxxxx`) ab; die UI zeigt weiterhin Hostname und IP
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash`; Windows: `irm https://opsmini.com/install.ps1 | iex` in einer Admin-PowerShell
+
 ## v1.6.1 (2026-12-28)
 
 Dieses Release ergänzt die **Massenverteilung der AI-Konfiguration**: Nach der Verbindung mit OpsAnt können Anbieter, Modell und API-Key in OpsAnt unter „Systemeinstellungen → AI-Konfiguration" in einem Vorgang an alle (oder ausgewählte) OpsMini-Knoten verteilt werden.

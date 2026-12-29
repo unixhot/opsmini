@@ -25,7 +25,7 @@ curl -fsSL https://opsmini.com/install.sh | sudo bash
 sudo ./install.sh -b ./opsmini
 
 # 从 URL 下载并安装（支持 .tar.gz）
-sudo ./install.sh -u https://example.com/opsmini-v1.6.1-linux-amd64.tar.gz
+sudo ./install.sh -u https://example.com/opsmini-v1.6.2-linux-amd64.tar.gz
 
 # 自定义目录与端口
 sudo ./install.sh -b ./opsmini -d /opt/opsmini -p 9999
@@ -57,7 +57,7 @@ iwr -useb https://opsmini.com/install.ps1 -OutFile $env:TEMP\opsmini.ps1; & $env
 | `-b, --binary <path>` | opsmini 二进制路径 | 自动查找 |
 | `-u, --url <url>` | 从 URL 下载（`.tar.gz` 或裸二进制） | — |
 | `--base-url <url>` | 内网 / 离线场景：从指定目录取包，优先于官方 OSS | — |
-| `--version <vX.Y.Z>` | 指定版本号（决定下载文件名） | `v1.6.1` |
+| `--version <vX.Y.Z>` | 指定版本号（决定下载文件名） | `v1.6.2` |
 | `--server-addr <host:port>` | 接入 OpsAnt 的 OpsMini Server 地址（默认端口 `4507`） | — |
 | `--server-token <token>` | 接入 OpsAnt 的 token，与 OpsAnt 的 `OPSMINI_TOKEN` 一致 | — |
 | `-n, --no-systemd` | 不注册 systemd 服务（仅安装 + 写配置，不启动） | — |
@@ -75,7 +75,7 @@ iwr -useb https://opsmini.com/install.ps1 -OutFile $env:TEMP\opsmini.ps1; & $env
 | `-Binary <path>` | 本地 `opsmini.exe` 路径 | 脚本同目录的 `opsmini.exe` |
 | `-BaseUrl <url>` | 内网 / 离线场景：安装包所在目录，优先于官方 OSS | — |
 | `-BinaryUrl <url>` | 直接指定下载地址，优先级最高 | — |
-| `-Version <vX.Y.Z>` | 指定版本号（决定下载文件名） | `v1.6.1` |
+| `-Version <vX.Y.Z>` | 指定版本号（决定下载文件名） | `v1.6.2` |
 | `-ServerAddr <host:port>` | 接入 OpsAnt 的 OpsMini Server 地址 | — |
 | `-ServerToken <token>` | 接入 OpsAnt 的 token | — |
 | `-Uninstall` | 停止并移除服务（保留数据目录） | — |
@@ -267,14 +267,14 @@ OpsAnt 下发的两条命令长这样（仅供参考，实际命令由平台生�
 # Linux
 curl -fsSL http://<opsant>/uploads/agent/opsmini/install.sh | sudo bash -s -- \
   --server-addr <opsant>:4507 --server-token <token> \
-  --base-url http://<opsant>/uploads/agent/opsmini --version v1.6.1
+  --base-url http://<opsant>/uploads/agent/opsmini --version v1.6.2
 ```
 
 ```powershell
 # Windows（管理员 PowerShell）
 iwr -useb http://<opsant>/uploads/agent/opsmini/install.ps1 -OutFile $env:TEMP\opsmini-install.ps1
 & $env:TEMP\opsmini-install.ps1 -ServerAddr <opsant>:4507 -ServerToken <token> `
-  -BaseUrl http://<opsant>/uploads/agent/opsmini -Version v1.6.1
+  -BaseUrl http://<opsant>/uploads/agent/opsmini -Version v1.6.2
 ```
 
 **不要混用**：不要把本目录的脚本覆盖到 OpsAnt 的投放目录，也不要拿 OpsAnt 的脚本替换官网发布物。两者的默认下载源、参数集合、接入行为都不同，各自独立维护。

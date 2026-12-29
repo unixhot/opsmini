@@ -2,6 +2,23 @@
 
 각 버전의 변경 기록.
 
+## v1.6.2 (2026-12-29)
+
+**인증 메트릭 수집 자동 설정**을 추가했습니다. OpsAnt에 연결하면 각 노드의 `/metrics`에 Basic Auth가 기본 활성화되고, 무작위 생성된 자격 증명이 암호화 채널로 전달되어 등록 직후 모니터링 차트에 데이터가 표시됩니다.
+
+### 새 기능
+
+- **등록 시 인증 기본 활성화**: 등록/재연결 시 노드별 암호화 자격 증명 자동 상속. 노드마다 다른 비밀번호, UI에는 되돌릴 수 없는 지문만 표시
+- **직접 끌 수 있음**: 패널은 기존처럼 `/metrics` 인증 없이 사용 가능(별도 Prometheus 등). 사용자가 자격 증명을 지우면 OpsAnt는 인증 없는 대상을 등록하지 않으며 강제로 되돌리지도 않습니다
+- **gRPC 확장**: `ExporterConfig` / `ApplyExporterConfig` / `ExporterAck` 및 `exporter_capable` 추가. token 유래 AES-256-GCM 암호화와 revision 멱등성 재사용
+- **선택적 CIDR 허용 목록**: Basic Auth와 함께 `/metrics` 접근 출처 제한 가능
+
+### 업그레이드
+
+- 대응하는 OpsAnt v2.4.0 이미지(새 제어면·프런트엔드) 필요. v1.6.2 미만 노드에는 자격 증명을 배포하지 않고 스크레이프 대상에도 등록하지 않습니다
+- 차트는 노드 고유 ID(`opsmini-xxxxxxxxxxxx`)로 조회하며 UI에는 호스트명과 IP 표시
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash` / Windows: 관리자 PowerShell에서 `irm https://opsmini.com/install.ps1 | iex`
+
 ## v1.6.1 (2026-12-28)
 
 이번 릴리스는 **AI 설정 일괄 배포**를 추가합니다. OpsAnt에 연결하면 OpsAnt "시스템 설정 → AI 설정"에서 공급자·모델·API Key를 전체(또는 선택한) OpsMini 노드에 한 번에 배포할 수 있어 노드마다 패널을 설정할 필요가 없습니다.

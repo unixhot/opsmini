@@ -2,6 +2,23 @@
 
 บันทึกการเปลี่ยนแปลงของแต่ละเวอร์ชัน
 
+## v1.6.2 (2026-12-29)
+
+เพิ่ม **การตั้งค่าการเก็บเมตริกแบบมี authentication**: เมื่อเข้าร่วม OpsAnt แต่ละโหนดจะเปิด Basic Auth บน `/metrics` โดยอัตโนมัติ ข้อมูลรับรองถูกสร้างแบบสุ่มและส่งผ่านช่องทางเข้ารหัส ทำให้กราฟแสดงข้อมูลได้ทันทีหลังเพิ่มโหนด
+
+### สิ่งใหม่
+
+- **เปิด authentication โดยค่าเริ่มต้น**: ตอนลงทะเบียน/เชื่อมต่อใหม่จะรับข้อมูลรับรองที่เข้ารหัสไว้โดยอัตโนมัติ รหัสผ่านต่างกันทุกโหนด UI แสดงเพียง fingerprint ที่ย้อนกลับไม่ได้
+- **ยังปิดเองได้**: แผงควบคุมยังรองรับ `/metrics` แบบไม่มี authentication (เช่น ใช้ Prometheus แยก) หากผู้ใช้ลบข้อมูลรับรองเอง OpsAnt จะไม่ลงทะเบียนเป้าหมายแบบไม่มี authentication และไม่บังคับเปิดกลับ
+- **ขยาย gRPC**: เพิ่ม `ExporterConfig` / `ApplyExporterConfig` / `ExporterAck` และ `exporter_capable` ใช้การเข้ารหัส AES-256-GCM ที่ derive จาก token และ revision แบบ idempotent
+- **CIDR allowlist เสริม** สำหรับ `/metrics` คู่กับ Basic Auth
+
+### อัปเกรด
+
+- ต้องใช้ OpsAnt v2.4.0 image ที่ตรงกัน (control plane และ frontend ใหม่) โหนดที่ต่ำกว่า v1.6.2 จะไม่ได้รับข้อมูลรับรองและไม่ถูกเพิ่มเป็น scrape target
+- กราฟ query ด้วย ID เฉพาะของโหนด (`opsmini-xxxxxxxxxxxx`) และ UI ยังแสดงชื่อโฮสต์กับ IP
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash`; Windows: `irm https://opsmini.com/install.ps1 | iex` ใน PowerShell ของผู้ดูแลระบบ
+
 ## v1.6.1 (2026-12-28)
 
 รุ่นนี้เพิ่ม **การกระจายการตั้งค่า AI แบบเป็นชุด**: เมื่อเชื่อมต่อกับ OpsAnt แล้ว สามารถส่งผู้ให้บริการ โมเดล และ API Key ไปยังโหนด OpsMini ทั้งหมด (หรือที่เลือก) ได้ครั้งเดียวจาก OpsAnt "System Settings → AI Config" แทนการตั้งค่าทีละเครื่อง

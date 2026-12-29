@@ -2,6 +2,23 @@
 
 Change records for each version.
 
+## v1.6.2 (2026-12-29)
+
+Adds **authenticated metrics collection provisioning**: once enrolled in OpsAnt, each node gets Basic Auth on `/metrics` enabled by default, with a randomly generated credential delivered over the encrypted channel, so monitoring charts show data right after enrollment.
+
+### New
+
+- **Auth enabled by default**: registration/reconnect inherits the node sealed credential automatically; one password per node, only a non-reversible fingerprint is shown
+- **Can still be turned off**: the panel keeps supporting unauthenticated `/metrics` (e.g. for a standalone Prometheus). Users may clear the credential themselves; OpsAnt will not register an unauthenticated target or force it back on
+- **gRPC extension**: `ExporterConfig` / `ApplyExporterConfig` / `ExporterAck` and the `exporter_capable` flag, reusing token-derived AES-256-GCM encryption and revision idempotency
+- **Optional CIDR allowlist** for `/metrics` on top of Basic Auth
+
+### Upgrade notes
+
+- Requires the matching OpsAnt v2.4.0 image (new control plane and frontend); nodes older than v1.6.2 receive no credential and are not registered as scrape targets
+- Charts query by the node unique ID (`opsmini-xxxxxxxxxxxx`); the UI still shows hostname and IP
+- Linux: `curl -fsSL https://opsmini.com/install.sh | sudo bash`; Windows: run `irm https://opsmini.com/install.ps1 | iex` in an admin PowerShell
+
 ## v1.6.1 (2026-12-28)
 
 This release adds **bulk AI configuration**: once connected to OpsAnt, the provider, model and API key can be pushed to all (or selected) OpsMini nodes from OpsAnt "System Settings -> AI Config" in one action, instead of configuring each panel by hand.
