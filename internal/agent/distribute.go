@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -143,32 +144,52 @@ func (c *Client) handlePluginTask(ctx context.Context, t *agentpb.PluginTask, se
 // digest. The digest is checked here as well as in the plugin manager so a
 // truncated transfer is rejected before anything is unpacked.
 func (c *Client) downloadPackage(ctx context.Context, rawURL, wantSHA string) (string, error) {
+	return fetchPackage(ctx, rawURL, wantSHA, "opsmini-plugin-*.tar.gz", false)
+}
+
+// fetchPackage downloads one artefact over HTTP and verifies its digest.
+// Both plugin archives and self-upgrade binaries use it: the Agent pulls rather
+// than the Server pushing through the gRPC stream. wantSHA is mandatory for
+// upgrades; an empty value keeps the plugin path's legacy behaviour.
+// skipTLSVerify is set only for the self-upgrade path (OpsAnt's bundled
+// self-signed 8011 certificate); plugin archives keep normal TLS checking.
+func fetchPackage(ctx context.Context, rawURL, wantSHA, pattern string, skipTLSVerify bool) (string, error) {
 	if rawURL == "" {
-		return "", fmt.Errorf("插件包地址为空")
+		return "", fmt.Errorf("包地址为空")
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return "", fmt.Errorf("插件包地址无效：%w", err)
+		return "", fmt.Errorf("包地址无效：%w", err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return "", fmt.Errorf("插件包地址必须是 http/https：%s", rawURL)
+		return "", fmt.Errorf("包地址必须是 http/https：%s", rawURL)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return "", err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	// OpsAnt serves the package over 8011 with its bundled self-signed
+	// certificate, so TLS verification is deliberately skipped here. Integrity
+	// comes from the caller-supplied sha256 (and an optional ed25519 signature),
+	// not from the certificate chain.
+	httpClient := http.DefaultClient
+	if skipTLSVerify {
+		httpClient = &http.Client{Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
+		}}
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("下载插件包失败：%w", err)
+		return "", fmt.Errorf("下载包失败：%w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("下载插件包失败：HTTP %d", resp.StatusCode)
+		return "", fmt.Errorf("下载包失败：HTTP %d", resp.StatusCode)
 	}
 
-	f, err := os.CreateTemp("", "opsmini-plugin-*.tar.gz")
+	f, err := os.CreateTemp("", pattern)
 	if err != nil {
 		return "", err
 	}
@@ -177,7 +198,7 @@ func (c *Client) downloadPackage(ctx context.Context, rawURL, wantSHA string) (s
 	if _, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, 512<<20)); err != nil {
 		f.Close()
 		os.Remove(name)
-		return "", fmt.Errorf("写入插件包失败：%w", err)
+		return "", fmt.Errorf("写入包失败：%w", err)
 	}
 	if err := f.Close(); err != nil {
 		os.Remove(name)
@@ -186,8 +207,8 @@ func (c *Client) downloadPackage(ctx context.Context, rawURL, wantSHA string) (s
 	got := hex.EncodeToString(h.Sum(nil))
 	if wantSHA != "" && !strings.EqualFold(wantSHA, got) {
 		os.Remove(name)
-		return "", fmt.Errorf("插件包摘要不匹配：期望 %s，实际 %s", wantSHA, got)
+		return "", fmt.Errorf("包摘要不匹配：期望 %s，实际 %s", wantSHA, got)
 	}
-	log.Printf("agent: 插件包已下载 %s (%s)", filepath.Base(name), got[:12])
+	log.Printf("agent: 包已下载 %s (%s)", filepath.Base(name), got[:12])
 	return name, nil
 }

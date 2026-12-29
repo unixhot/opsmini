@@ -35,6 +35,7 @@ message AgentMessage {
     PluginResult plugin_result = 7;     // 插件任务执行/状态回报
     ConfigAck config_ack = 8;           // AI 配置下发结果回报（v1.6.1）
     ExporterAck exporter_ack = 9;      // 监控采集配置下发结果回报（v1.6.2）
+    UpgradeAck upgrade_ack = 10;       // 自升级阶段回报（v1.6.3）
   }
 }
 
@@ -54,6 +55,7 @@ message ServerMessage {
     PluginTask plugin_task = 7;    // 插件管理任务下发
     ApplyConfig apply_config = 8;  // 批量下发 AI 配置（v1.6.1）
     ApplyExporterConfig apply_exporter_config = 9; // 下发监控采集配置（v1.6.2）
+    UpgradeTask upgrade_task = 10; // 下发自升级任务（v1.6.3）
   }
 }
 
@@ -81,6 +83,9 @@ message Register {
   // 12: 面板可达地址候选，供 OpsAnt 选择 Prometheus 抓取地址。
   // key 为 internal / external / hostname，value 为 IP 或主机名；空值表示不上报。
   map<string, string> advertise_addrs = 12;
+  // 13: 支持接收 UpgradeTask 并自替换二进制重启（v1.6.3 起置 true）。
+  // 旧版 Agent 不带此字段，控制面判定为「需引导升级」。
+  bool upgrade_capable = 13;
 }
 
 // RegisterAck 注册确认（Server -> Agent）。
@@ -172,6 +177,37 @@ message ExporterAck {
   bool auth_enabled = 6;    // 当前 /metrics 是否启用了认证（用户手动关闭后为 false）
   int32 port = 7;          // 当前面板端口
   map<string, string> advertise_addrs = 8; // 上报可达地址候选
+}
+
+// ===== OpsMini 自升级（OpsAnt -> OpsMini，v1.6.3）=====
+//
+// 控制面只下发「包地址 + 摘要」，二进制由 Agent 主动 HTTP 拉取，不占用
+// gRPC 双向流：一个包约 90MB，推流会把任务通道和文件通道搅在一起，且
+// Server 需要缓冲整个文件。Agent 替换自身二进制后进程必然重启、连接必然
+// 断开，因此 UpgradeAck 只用于阶段进度，最终成功与否由控制面在重连后的
+// Register.version 回读判定。
+
+// UpgradeTask 是一次自升级任务。
+message UpgradeTask {
+  string job_id = 1;            // 任务 ID（同时作为回报关联键）
+  string target_version = 2;    // 目标版本，如 v1.6.3
+  string source_url = 3;        // 完整包 URL（按 os/arch 拼好）
+  string sha256 = 4;            // 整包摘要，必填；为空则拒绝执行
+  string signature = 5;         // ed25519 签名（base64），可选
+  int32 restart_timeout = 6;    // 重启后观察窗口（秒），<=0 用默认 120
+  bool dry_run = 7;             // 只下载校验、不替换不重启
+  string package_name = 8;      // 包名，用于回报核对
+}
+
+// UpgradeAck 是 Agent 自升级的阶段回报。
+message UpgradeAck {
+  string job_id = 1;
+  string phase = 2;             // downloaded | verified | installed | restarting | rolled_back | skipped
+  bool ok = 3;
+  string error = 4;
+  string old_version = 5;
+  string target_version = 6;
+  string package_sha256 = 7;   // 实际下载包的摘要（不回传包内容）
 }
 
 // MeshEnrollment 是 OpsAnt 在注册应答中下发的 Agent Mesh 入网配置。

@@ -2,6 +2,24 @@
 
 Change records for each version.
 
+## v1.6.3 (2026-12-29)
+
+This release adds **one-click upgrades from OpsAnt**: managed OpsMini nodes can be upgraded from the OpsAnt console without running commands on the target hosts.
+
+### New features
+
+- **Dedicated upgrade channel**: `UpgradeTask` / `UpgradeAck` and the `upgrade_capable` capability bit over gRPC. The control plane sends only a package URL and sha256; each node pulls the binary over HTTP so the task stream stays free.
+- **Batched rollout**: five nodes per batch by default; the next batch starts only after the current one reports the target version.
+- **Automatic rollback**: the old binary is backed up first. If the new process does not register within the observation window, the backup is restored and the service restarted.
+- **Windows parity**: the Windows service is restarted by an SCM recovery action, using the same flow as Linux.
+- **Guided bootstrap**: nodes older than v1.6.3 get one platform-issued install-script run, then join the dedicated channel.
+- **Visible progress**: the host page shows the version matrix, per-node phases and a progress bar; the version reported on reconnect is the authoritative result.
+
+### Upgrade notes
+
+- Requires the matching OpsAnt v2.4.0 image (new control plane, frontend and v1.6.3 packages in the agent bundle).
+- The link drops briefly during restart; Prometheus `up` targets recover afterwards.
+
 ## v1.6.2 (2026-12-29)
 
 Adds **authenticated metrics collection provisioning**: once enrolled in OpsAnt, each node gets Basic Auth on `/metrics` enabled by default, with a randomly generated credential delivered over the encrypted channel, so monitoring charts show data right after enrollment.

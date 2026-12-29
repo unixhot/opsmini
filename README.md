@@ -73,14 +73,14 @@ iwr -useb https://opsmini.com/install.ps1 -OutFile $env:TEMP\opsmini.ps1; & $env
 # Linux
 curl -fsSL <opsant>/uploads/agent/opsmini/install.sh | sudo bash -s -- \
   --server-addr <opsant-ip>:4507 --server-token <token> \
-  --base-url <opsant>/uploads/agent/opsmini --version v1.6.2
+  --base-url <opsant>/uploads/agent/opsmini --version v1.6.3
 ```
 
 ```powershell
 # Windows
 iwr -useb <opsant>/uploads/agent/opsmini/install.ps1 -OutFile $env:TEMP\opsmini.ps1
 & $env:TEMP\opsmini.ps1 -ServerAddr <opsant-ip>:4507 -ServerToken <token> `
-  -BaseUrl <opsant>/uploads/agent/opsmini -Version v1.6.2
+  -BaseUrl <opsant>/uploads/agent/opsmini -Version v1.6.3
 ```
 
 注册完成后，OpsAnt 会在注册应答里下发 Agent Mesh 入网配置，OpsMini **自动**以

@@ -171,18 +171,21 @@ func (c *Client) connect(ctx context.Context) error {
 	}
 	if err := stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Register{
 		Register: &agentpb.Register{
-			Token:         c.cfg.Token,
-			Hostname:      c.hostname,
-			Version:       c.version,
-			Os:            runtime.GOOS,
-			Arch:          runtime.GOARCH,
-			PanelPort:     c.panelPort,
-			AgentId:       c.instanceID,
+			Token:           c.cfg.Token,
+			Hostname:        c.hostname,
+			Version:         c.version,
+			Os:              runtime.GOOS,
+			Arch:            runtime.GOARCH,
+			PanelPort:       c.panelPort,
+			AgentId:         c.instanceID,
 			MeshCapable:     true,
 			MeshEnrolled:    enrolled,
 			ConfigCapable:   c.settings != nil,
 			ExporterCapable: c.settings != nil,
-			AdvertiseAddrs:  c.advertiseAddrs(),
+			// v1.6.3: this binary implements UpgradeTask on every supported
+			// platform, so it always advertises self-upgrade capability.
+			UpgradeCapable: true,
+			AdvertiseAddrs: c.advertiseAddrs(),
 		},
 	}}); err != nil {
 		return err
@@ -270,6 +273,8 @@ func (c *Client) connect(ctx context.Context) error {
 			go c.sendConfigAck(p.ApplyConfig.GetConfig(), sendCh)
 		case *agentpb.ServerMessage_ApplyExporterConfig:
 			go c.sendExporterAck(p.ApplyExporterConfig.GetConfig(), sendCh)
+		case *agentpb.ServerMessage_UpgradeTask:
+			go c.handleUpgradeTask(ctx, p.UpgradeTask, sendCh)
 		case *agentpb.ServerMessage_Ping:
 			sendCh <- &agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Heartbeat{
 				Heartbeat: &agentpb.Heartbeat{AgentId: ack.AgentId, Timestamp: time.Now().Unix()},

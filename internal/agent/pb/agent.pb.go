@@ -33,6 +33,7 @@ type AgentMessage struct {
 	//	*AgentMessage_PluginResult
 	//	*AgentMessage_ConfigAck
 	//	*AgentMessage_ExporterAck
+	//	*AgentMessage_UpgradeAck
 	Payload       isAgentMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -147,6 +148,15 @@ func (x *AgentMessage) GetExporterAck() *ExporterAck {
 	return nil
 }
 
+func (x *AgentMessage) GetUpgradeAck() *UpgradeAck {
+	if x != nil {
+		if x, ok := x.Payload.(*AgentMessage_UpgradeAck); ok {
+			return x.UpgradeAck
+		}
+	}
+	return nil
+}
+
 type isAgentMessage_Payload interface {
 	isAgentMessage_Payload()
 }
@@ -183,6 +193,10 @@ type AgentMessage_ExporterAck struct {
 	ExporterAck *ExporterAck `protobuf:"bytes,9,opt,name=exporter_ack,json=exporterAck,proto3,oneof"` // 监控采集配置下发结果回报（v1.6.2）
 }
 
+type AgentMessage_UpgradeAck struct {
+	UpgradeAck *UpgradeAck `protobuf:"bytes,10,opt,name=upgrade_ack,json=upgradeAck,proto3,oneof"` // 自升级阶段回报（v1.6.3）
+}
+
 func (*AgentMessage_Register) isAgentMessage_Payload() {}
 
 func (*AgentMessage_Heartbeat) isAgentMessage_Payload() {}
@@ -199,6 +213,8 @@ func (*AgentMessage_ConfigAck) isAgentMessage_Payload() {}
 
 func (*AgentMessage_ExporterAck) isAgentMessage_Payload() {}
 
+func (*AgentMessage_UpgradeAck) isAgentMessage_Payload() {}
+
 type ServerMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Payload:
@@ -211,6 +227,7 @@ type ServerMessage struct {
 	//	*ServerMessage_PluginTask
 	//	*ServerMessage_ApplyConfig
 	//	*ServerMessage_ApplyExporterConfig
+	//	*ServerMessage_UpgradeTask
 	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -325,6 +342,15 @@ func (x *ServerMessage) GetApplyExporterConfig() *ApplyExporterConfig {
 	return nil
 }
 
+func (x *ServerMessage) GetUpgradeTask() *UpgradeTask {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_UpgradeTask); ok {
+			return x.UpgradeTask
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Payload interface {
 	isServerMessage_Payload()
 }
@@ -361,6 +387,10 @@ type ServerMessage_ApplyExporterConfig struct {
 	ApplyExporterConfig *ApplyExporterConfig `protobuf:"bytes,9,opt,name=apply_exporter_config,json=applyExporterConfig,proto3,oneof"` // 下发监控采集配置（v1.6.2）
 }
 
+type ServerMessage_UpgradeTask struct {
+	UpgradeTask *UpgradeTask `protobuf:"bytes,10,opt,name=upgrade_task,json=upgradeTask,proto3,oneof"` // 下发自升级任务（v1.6.3）
+}
+
 func (*ServerMessage_RegisterAck) isServerMessage_Payload() {}
 
 func (*ServerMessage_Execute) isServerMessage_Payload() {}
@@ -376,6 +406,8 @@ func (*ServerMessage_PluginTask) isServerMessage_Payload() {}
 func (*ServerMessage_ApplyConfig) isServerMessage_Payload() {}
 
 func (*ServerMessage_ApplyExporterConfig) isServerMessage_Payload() {}
+
+func (*ServerMessage_UpgradeTask) isServerMessage_Payload() {}
 
 // Register 注册请求（Agent -> Server）。
 type Register struct {
@@ -402,6 +434,9 @@ type Register struct {
 	// 12: 面板可达地址候选，供 OpsAnt 选择 Prometheus 抓取地址。
 	// key 为 internal / external / hostname，value 为 IP 或主机名；空值表示不上报。
 	AdvertiseAddrs map[string]string `protobuf:"bytes,12,rep,name=advertise_addrs,json=advertiseAddrs,proto3" json:"advertise_addrs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// 13: 支持接收 UpgradeTask 并自替换二进制重启（v1.6.3 起置 true）。
+	// 旧版 Agent 不带此字段，控制面判定为「需引导升级」。
+	UpgradeCapable bool `protobuf:"varint,13,opt,name=upgrade_capable,json=upgradeCapable,proto3" json:"upgrade_capable,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -518,6 +553,13 @@ func (x *Register) GetAdvertiseAddrs() map[string]string {
 		return x.AdvertiseAddrs
 	}
 	return nil
+}
+
+func (x *Register) GetUpgradeCapable() bool {
+	if x != nil {
+		return x.UpgradeCapable
+	}
+	return false
 }
 
 // RegisterAck 注册确认（Server -> Agent）。
@@ -1131,6 +1173,200 @@ func (x *ExporterAck) GetAdvertiseAddrs() map[string]string {
 	return nil
 }
 
+// UpgradeTask 是一次自升级任务。
+type UpgradeTask struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	JobId          string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`                             // 任务 ID（同时作为回报关联键）
+	TargetVersion  string                 `protobuf:"bytes,2,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`     // 目标版本，如 v1.6.3
+	SourceUrl      string                 `protobuf:"bytes,3,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`                 // 完整包 URL（按 os/arch 拼好）
+	Sha256         string                 `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`                                        // 整包摘要，必填；为空则拒绝执行
+	Signature      string                 `protobuf:"bytes,5,opt,name=signature,proto3" json:"signature,omitempty"`                                  // ed25519 签名（base64），可选
+	RestartTimeout int32                  `protobuf:"varint,6,opt,name=restart_timeout,json=restartTimeout,proto3" json:"restart_timeout,omitempty"` // 重启后观察窗口（秒），<=0 用默认 120
+	DryRun         bool                   `protobuf:"varint,7,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`                         // 只下载校验、不替换不重启
+	PackageName    string                 `protobuf:"bytes,8,opt,name=package_name,json=packageName,proto3" json:"package_name,omitempty"`           // 包名，用于回报核对
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *UpgradeTask) Reset() {
+	*x = UpgradeTask{}
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpgradeTask) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpgradeTask) ProtoMessage() {}
+
+func (x *UpgradeTask) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpgradeTask.ProtoReflect.Descriptor instead.
+func (*UpgradeTask) Descriptor() ([]byte, []int) {
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *UpgradeTask) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *UpgradeTask) GetTargetVersion() string {
+	if x != nil {
+		return x.TargetVersion
+	}
+	return ""
+}
+
+func (x *UpgradeTask) GetSourceUrl() string {
+	if x != nil {
+		return x.SourceUrl
+	}
+	return ""
+}
+
+func (x *UpgradeTask) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *UpgradeTask) GetSignature() string {
+	if x != nil {
+		return x.Signature
+	}
+	return ""
+}
+
+func (x *UpgradeTask) GetRestartTimeout() int32 {
+	if x != nil {
+		return x.RestartTimeout
+	}
+	return 0
+}
+
+func (x *UpgradeTask) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
+func (x *UpgradeTask) GetPackageName() string {
+	if x != nil {
+		return x.PackageName
+	}
+	return ""
+}
+
+// UpgradeAck 是 Agent 自升级的阶段回报。
+type UpgradeAck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Phase         string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"` // downloaded | verified | installed | restarting | rolled_back | skipped
+	Ok            bool                   `protobuf:"varint,3,opt,name=ok,proto3" json:"ok,omitempty"`
+	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	OldVersion    string                 `protobuf:"bytes,5,opt,name=old_version,json=oldVersion,proto3" json:"old_version,omitempty"`
+	TargetVersion string                 `protobuf:"bytes,6,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`
+	PackageSha256 string                 `protobuf:"bytes,7,opt,name=package_sha256,json=packageSha256,proto3" json:"package_sha256,omitempty"` // 实际下载包的摘要（不回传包内容）
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpgradeAck) Reset() {
+	*x = UpgradeAck{}
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpgradeAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpgradeAck) ProtoMessage() {}
+
+func (x *UpgradeAck) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpgradeAck.ProtoReflect.Descriptor instead.
+func (*UpgradeAck) Descriptor() ([]byte, []int) {
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *UpgradeAck) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *UpgradeAck) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *UpgradeAck) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *UpgradeAck) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *UpgradeAck) GetOldVersion() string {
+	if x != nil {
+		return x.OldVersion
+	}
+	return ""
+}
+
+func (x *UpgradeAck) GetTargetVersion() string {
+	if x != nil {
+		return x.TargetVersion
+	}
+	return ""
+}
+
+func (x *UpgradeAck) GetPackageSha256() string {
+	if x != nil {
+		return x.PackageSha256
+	}
+	return ""
+}
+
 // MeshEnrollment 是 OpsAnt 在注册应答中下发的 Agent Mesh 入网配置。
 // 用户只需配置一次「接入 OpsAnt」，Mesh 身份由服务端派生，不在面板单独配置。
 type MeshEnrollment struct {
@@ -1147,7 +1383,7 @@ type MeshEnrollment struct {
 
 func (x *MeshEnrollment) Reset() {
 	*x = MeshEnrollment{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1159,7 +1395,7 @@ func (x *MeshEnrollment) String() string {
 func (*MeshEnrollment) ProtoMessage() {}
 
 func (x *MeshEnrollment) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1172,7 +1408,7 @@ func (x *MeshEnrollment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshEnrollment.ProtoReflect.Descriptor instead.
 func (*MeshEnrollment) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *MeshEnrollment) GetEnabled() bool {
@@ -1228,7 +1464,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1240,7 +1476,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1253,7 +1489,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Heartbeat) GetAgentId() string {
@@ -1280,7 +1516,7 @@ type Ping struct {
 
 func (x *Ping) Reset() {
 	*x = Ping{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1292,7 +1528,7 @@ func (x *Ping) String() string {
 func (*Ping) ProtoMessage() {}
 
 func (x *Ping) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1305,7 +1541,7 @@ func (x *Ping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ping.ProtoReflect.Descriptor instead.
 func (*Ping) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Ping) GetTimestamp() int64 {
@@ -1331,7 +1567,7 @@ type ExecuteTask struct {
 
 func (x *ExecuteTask) Reset() {
 	*x = ExecuteTask{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1343,7 +1579,7 @@ func (x *ExecuteTask) String() string {
 func (*ExecuteTask) ProtoMessage() {}
 
 func (x *ExecuteTask) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1356,7 +1592,7 @@ func (x *ExecuteTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteTask.ProtoReflect.Descriptor instead.
 func (*ExecuteTask) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ExecuteTask) GetJobId() string {
@@ -1424,7 +1660,7 @@ type CommandSpec struct {
 
 func (x *CommandSpec) Reset() {
 	*x = CommandSpec{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1436,7 +1672,7 @@ func (x *CommandSpec) String() string {
 func (*CommandSpec) ProtoMessage() {}
 
 func (x *CommandSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1449,7 +1685,7 @@ func (x *CommandSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandSpec.ProtoReflect.Descriptor instead.
 func (*CommandSpec) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{14}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CommandSpec) GetCommand() string {
@@ -1470,7 +1706,7 @@ type ScriptSpec struct {
 
 func (x *ScriptSpec) Reset() {
 	*x = ScriptSpec{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1482,7 +1718,7 @@ func (x *ScriptSpec) String() string {
 func (*ScriptSpec) ProtoMessage() {}
 
 func (x *ScriptSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1495,7 +1731,7 @@ func (x *ScriptSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScriptSpec.ProtoReflect.Descriptor instead.
 func (*ScriptSpec) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ScriptSpec) GetScript() string {
@@ -1531,7 +1767,7 @@ type PushFileTask struct {
 
 func (x *PushFileTask) Reset() {
 	*x = PushFileTask{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1543,7 +1779,7 @@ func (x *PushFileTask) String() string {
 func (*PushFileTask) ProtoMessage() {}
 
 func (x *PushFileTask) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1556,7 +1792,7 @@ func (x *PushFileTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushFileTask.ProtoReflect.Descriptor instead.
 func (*PushFileTask) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PushFileTask) GetJobId() string {
@@ -1635,7 +1871,7 @@ type FileChunkAck struct {
 
 func (x *FileChunkAck) Reset() {
 	*x = FileChunkAck{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1647,7 +1883,7 @@ func (x *FileChunkAck) String() string {
 func (*FileChunkAck) ProtoMessage() {}
 
 func (x *FileChunkAck) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1660,7 +1896,7 @@ func (x *FileChunkAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChunkAck.ProtoReflect.Descriptor instead.
 func (*FileChunkAck) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *FileChunkAck) GetJobId() string {
@@ -1706,7 +1942,7 @@ type TaskResult struct {
 
 func (x *TaskResult) Reset() {
 	*x = TaskResult{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1718,7 +1954,7 @@ func (x *TaskResult) String() string {
 func (*TaskResult) ProtoMessage() {}
 
 func (x *TaskResult) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1731,7 +1967,7 @@ func (x *TaskResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskResult.ProtoReflect.Descriptor instead.
 func (*TaskResult) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TaskResult) GetJobId() string {
@@ -1787,7 +2023,7 @@ type PullFileTask struct {
 
 func (x *PullFileTask) Reset() {
 	*x = PullFileTask{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1799,7 +2035,7 @@ func (x *PullFileTask) String() string {
 func (*PullFileTask) ProtoMessage() {}
 
 func (x *PullFileTask) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1812,7 +2048,7 @@ func (x *PullFileTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullFileTask.ProtoReflect.Descriptor instead.
 func (*PullFileTask) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PullFileTask) GetJobId() string {
@@ -1847,7 +2083,7 @@ type FileChunkData struct {
 
 func (x *FileChunkData) Reset() {
 	*x = FileChunkData{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1859,7 +2095,7 @@ func (x *FileChunkData) String() string {
 func (*FileChunkData) ProtoMessage() {}
 
 func (x *FileChunkData) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1872,7 +2108,7 @@ func (x *FileChunkData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChunkData.ProtoReflect.Descriptor instead.
 func (*FileChunkData) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{20}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *FileChunkData) GetJobId() string {
@@ -1949,7 +2185,7 @@ type PluginTask struct {
 
 func (x *PluginTask) Reset() {
 	*x = PluginTask{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1961,7 +2197,7 @@ func (x *PluginTask) String() string {
 func (*PluginTask) ProtoMessage() {}
 
 func (x *PluginTask) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1974,7 +2210,7 @@ func (x *PluginTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginTask.ProtoReflect.Descriptor instead.
 func (*PluginTask) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PluginTask) GetJobId() string {
@@ -2055,7 +2291,7 @@ type PluginResult struct {
 
 func (x *PluginResult) Reset() {
 	*x = PluginResult{}
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2067,7 +2303,7 @@ func (x *PluginResult) String() string {
 func (*PluginResult) ProtoMessage() {}
 
 func (x *PluginResult) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_proto_agent_v1_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2080,7 +2316,7 @@ func (x *PluginResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginResult.ProtoReflect.Descriptor instead.
 func (*PluginResult) Descriptor() ([]byte, []int) {
-	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_proto_agent_v1_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PluginResult) GetJobId() string {
@@ -2129,7 +2365,7 @@ var File_proto_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_proto_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1aproto/agent/v1/agent.proto\x12\bagent.v1\"\xe0\x03\n" +
+	"\x1aproto/agent/v1/agent.proto\x12\bagent.v1\"\x99\x04\n" +
 	"\fAgentMessage\x120\n" +
 	"\bregister\x18\x01 \x01(\v2\x12.agent.v1.RegisterH\x00R\bregister\x123\n" +
 	"\theartbeat\x18\x02 \x01(\v2\x13.agent.v1.HeartbeatH\x00R\theartbeat\x12.\n" +
@@ -2139,9 +2375,12 @@ const file_proto_agent_v1_agent_proto_rawDesc = "" +
 	"\rplugin_result\x18\a \x01(\v2\x16.agent.v1.PluginResultH\x00R\fpluginResult\x124\n" +
 	"\n" +
 	"config_ack\x18\b \x01(\v2\x13.agent.v1.ConfigAckH\x00R\tconfigAck\x12:\n" +
-	"\fexporter_ack\x18\t \x01(\v2\x15.agent.v1.ExporterAckH\x00R\vexporterAckB\t\n" +
+	"\fexporter_ack\x18\t \x01(\v2\x15.agent.v1.ExporterAckH\x00R\vexporterAck\x127\n" +
+	"\vupgrade_ack\x18\n" +
+	" \x01(\v2\x14.agent.v1.UpgradeAckH\x00R\n" +
+	"upgradeAckB\t\n" +
 	"\apayloadJ\x04\b\x06\x10\aR\n" +
-	"log_result\"\xf7\x03\n" +
+	"log_result\"\xb3\x04\n" +
 	"\rServerMessage\x12:\n" +
 	"\fregister_ack\x18\x01 \x01(\v2\x15.agent.v1.RegisterAckH\x00R\vregisterAck\x121\n" +
 	"\aexecute\x18\x02 \x01(\v2\x15.agent.v1.ExecuteTaskH\x00R\aexecute\x125\n" +
@@ -2151,8 +2390,10 @@ const file_proto_agent_v1_agent_proto_rawDesc = "" +
 	"\vplugin_task\x18\a \x01(\v2\x14.agent.v1.PluginTaskH\x00R\n" +
 	"pluginTask\x12:\n" +
 	"\fapply_config\x18\b \x01(\v2\x15.agent.v1.ApplyConfigH\x00R\vapplyConfig\x12S\n" +
-	"\x15apply_exporter_config\x18\t \x01(\v2\x1d.agent.v1.ApplyExporterConfigH\x00R\x13applyExporterConfigB\t\n" +
-	"\apayloadJ\x04\b\x06\x10\aR\blog_task\"\xe2\x03\n" +
+	"\x15apply_exporter_config\x18\t \x01(\v2\x1d.agent.v1.ApplyExporterConfigH\x00R\x13applyExporterConfig\x12:\n" +
+	"\fupgrade_task\x18\n" +
+	" \x01(\v2\x15.agent.v1.UpgradeTaskH\x00R\vupgradeTaskB\t\n" +
+	"\apayloadJ\x04\b\x06\x10\aR\blog_task\"\x8b\x04\n" +
 	"\bRegister\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x18\n" +
@@ -2167,7 +2408,8 @@ const file_proto_agent_v1_agent_proto_rawDesc = "" +
 	"\x0econfig_capable\x18\n" +
 	" \x01(\bR\rconfigCapable\x12)\n" +
 	"\x10exporter_capable\x18\v \x01(\bR\x0fexporterCapable\x12O\n" +
-	"\x0fadvertise_addrs\x18\f \x03(\v2&.agent.v1.Register.AdvertiseAddrsEntryR\x0eadvertiseAddrs\x1aA\n" +
+	"\x0fadvertise_addrs\x18\f \x03(\v2&.agent.v1.Register.AdvertiseAddrsEntryR\x0eadvertiseAddrs\x12'\n" +
+	"\x0fupgrade_capable\x18\r \x01(\bR\x0eupgradeCapable\x1aA\n" +
 	"\x13AdvertiseAddrsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf4\x01\n" +
@@ -2225,7 +2467,27 @@ const file_proto_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fadvertise_addrs\x18\b \x03(\v2).agent.v1.ExporterAck.AdvertiseAddrsEntryR\x0eadvertiseAddrs\x1aA\n" +
 	"\x13AdvertiseAddrsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xbb\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\x02\n" +
+	"\vUpgradeTask\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12%\n" +
+	"\x0etarget_version\x18\x02 \x01(\tR\rtargetVersion\x12\x1d\n" +
+	"\n" +
+	"source_url\x18\x03 \x01(\tR\tsourceUrl\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\x12\x1c\n" +
+	"\tsignature\x18\x05 \x01(\tR\tsignature\x12'\n" +
+	"\x0frestart_timeout\x18\x06 \x01(\x05R\x0erestartTimeout\x12\x17\n" +
+	"\adry_run\x18\a \x01(\bR\x06dryRun\x12!\n" +
+	"\fpackage_name\x18\b \x01(\tR\vpackageName\"\xce\x01\n" +
+	"\n" +
+	"UpgradeAck\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x14\n" +
+	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x0e\n" +
+	"\x02ok\x18\x03 \x01(\bR\x02ok\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1f\n" +
+	"\vold_version\x18\x05 \x01(\tR\n" +
+	"oldVersion\x12%\n" +
+	"\x0etarget_version\x18\x06 \x01(\tR\rtargetVersion\x12%\n" +
+	"\x0epackage_sha256\x18\a \x01(\tR\rpackageSha256\"\xbb\x02\n" +
 	"\x0eMeshEnrollment\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12*\n" +
 	"\x11control_plane_url\x18\x02 \x01(\tR\x0fcontrolPlaneUrl\x12'\n" +
@@ -2323,7 +2585,7 @@ func file_proto_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_proto_agent_v1_agent_proto_rawDescData
 }
 
-var file_proto_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_proto_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_proto_agent_v1_agent_proto_goTypes = []any{
 	(*AgentMessage)(nil),        // 0: agent.v1.AgentMessage
 	(*ServerMessage)(nil),       // 1: agent.v1.ServerMessage
@@ -2335,57 +2597,61 @@ var file_proto_agent_v1_agent_proto_goTypes = []any{
 	(*ExporterConfig)(nil),      // 7: agent.v1.ExporterConfig
 	(*ApplyExporterConfig)(nil), // 8: agent.v1.ApplyExporterConfig
 	(*ExporterAck)(nil),         // 9: agent.v1.ExporterAck
-	(*MeshEnrollment)(nil),      // 10: agent.v1.MeshEnrollment
-	(*Heartbeat)(nil),           // 11: agent.v1.Heartbeat
-	(*Ping)(nil),                // 12: agent.v1.Ping
-	(*ExecuteTask)(nil),         // 13: agent.v1.ExecuteTask
-	(*CommandSpec)(nil),         // 14: agent.v1.CommandSpec
-	(*ScriptSpec)(nil),          // 15: agent.v1.ScriptSpec
-	(*PushFileTask)(nil),        // 16: agent.v1.PushFileTask
-	(*FileChunkAck)(nil),        // 17: agent.v1.FileChunkAck
-	(*TaskResult)(nil),          // 18: agent.v1.TaskResult
-	(*PullFileTask)(nil),        // 19: agent.v1.PullFileTask
-	(*FileChunkData)(nil),       // 20: agent.v1.FileChunkData
-	(*PluginTask)(nil),          // 21: agent.v1.PluginTask
-	(*PluginResult)(nil),        // 22: agent.v1.PluginResult
-	nil,                         // 23: agent.v1.Register.AdvertiseAddrsEntry
-	nil,                         // 24: agent.v1.ExporterAck.AdvertiseAddrsEntry
-	nil,                         // 25: agent.v1.MeshEnrollment.LabelsEntry
+	(*UpgradeTask)(nil),         // 10: agent.v1.UpgradeTask
+	(*UpgradeAck)(nil),          // 11: agent.v1.UpgradeAck
+	(*MeshEnrollment)(nil),      // 12: agent.v1.MeshEnrollment
+	(*Heartbeat)(nil),           // 13: agent.v1.Heartbeat
+	(*Ping)(nil),                // 14: agent.v1.Ping
+	(*ExecuteTask)(nil),         // 15: agent.v1.ExecuteTask
+	(*CommandSpec)(nil),         // 16: agent.v1.CommandSpec
+	(*ScriptSpec)(nil),          // 17: agent.v1.ScriptSpec
+	(*PushFileTask)(nil),        // 18: agent.v1.PushFileTask
+	(*FileChunkAck)(nil),        // 19: agent.v1.FileChunkAck
+	(*TaskResult)(nil),          // 20: agent.v1.TaskResult
+	(*PullFileTask)(nil),        // 21: agent.v1.PullFileTask
+	(*FileChunkData)(nil),       // 22: agent.v1.FileChunkData
+	(*PluginTask)(nil),          // 23: agent.v1.PluginTask
+	(*PluginResult)(nil),        // 24: agent.v1.PluginResult
+	nil,                         // 25: agent.v1.Register.AdvertiseAddrsEntry
+	nil,                         // 26: agent.v1.ExporterAck.AdvertiseAddrsEntry
+	nil,                         // 27: agent.v1.MeshEnrollment.LabelsEntry
 }
 var file_proto_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: agent.v1.AgentMessage.register:type_name -> agent.v1.Register
-	11, // 1: agent.v1.AgentMessage.heartbeat:type_name -> agent.v1.Heartbeat
-	18, // 2: agent.v1.AgentMessage.result:type_name -> agent.v1.TaskResult
-	17, // 3: agent.v1.AgentMessage.file_ack:type_name -> agent.v1.FileChunkAck
-	20, // 4: agent.v1.AgentMessage.file_data:type_name -> agent.v1.FileChunkData
-	22, // 5: agent.v1.AgentMessage.plugin_result:type_name -> agent.v1.PluginResult
+	13, // 1: agent.v1.AgentMessage.heartbeat:type_name -> agent.v1.Heartbeat
+	20, // 2: agent.v1.AgentMessage.result:type_name -> agent.v1.TaskResult
+	19, // 3: agent.v1.AgentMessage.file_ack:type_name -> agent.v1.FileChunkAck
+	22, // 4: agent.v1.AgentMessage.file_data:type_name -> agent.v1.FileChunkData
+	24, // 5: agent.v1.AgentMessage.plugin_result:type_name -> agent.v1.PluginResult
 	6,  // 6: agent.v1.AgentMessage.config_ack:type_name -> agent.v1.ConfigAck
 	9,  // 7: agent.v1.AgentMessage.exporter_ack:type_name -> agent.v1.ExporterAck
-	3,  // 8: agent.v1.ServerMessage.register_ack:type_name -> agent.v1.RegisterAck
-	13, // 9: agent.v1.ServerMessage.execute:type_name -> agent.v1.ExecuteTask
-	16, // 10: agent.v1.ServerMessage.push_file:type_name -> agent.v1.PushFileTask
-	12, // 11: agent.v1.ServerMessage.ping:type_name -> agent.v1.Ping
-	19, // 12: agent.v1.ServerMessage.pull_file:type_name -> agent.v1.PullFileTask
-	21, // 13: agent.v1.ServerMessage.plugin_task:type_name -> agent.v1.PluginTask
-	5,  // 14: agent.v1.ServerMessage.apply_config:type_name -> agent.v1.ApplyConfig
-	8,  // 15: agent.v1.ServerMessage.apply_exporter_config:type_name -> agent.v1.ApplyExporterConfig
-	23, // 16: agent.v1.Register.advertise_addrs:type_name -> agent.v1.Register.AdvertiseAddrsEntry
-	10, // 17: agent.v1.RegisterAck.mesh:type_name -> agent.v1.MeshEnrollment
-	4,  // 18: agent.v1.RegisterAck.ai_config:type_name -> agent.v1.AIConfig
-	7,  // 19: agent.v1.RegisterAck.exporter_config:type_name -> agent.v1.ExporterConfig
-	4,  // 20: agent.v1.ApplyConfig.config:type_name -> agent.v1.AIConfig
-	7,  // 21: agent.v1.ApplyExporterConfig.config:type_name -> agent.v1.ExporterConfig
-	24, // 22: agent.v1.ExporterAck.advertise_addrs:type_name -> agent.v1.ExporterAck.AdvertiseAddrsEntry
-	25, // 23: agent.v1.MeshEnrollment.labels:type_name -> agent.v1.MeshEnrollment.LabelsEntry
-	14, // 24: agent.v1.ExecuteTask.command:type_name -> agent.v1.CommandSpec
-	15, // 25: agent.v1.ExecuteTask.script:type_name -> agent.v1.ScriptSpec
-	0,  // 26: agent.v1.AgentService.Stream:input_type -> agent.v1.AgentMessage
-	1,  // 27: agent.v1.AgentService.Stream:output_type -> agent.v1.ServerMessage
-	27, // [27:28] is the sub-list for method output_type
-	26, // [26:27] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	11, // 8: agent.v1.AgentMessage.upgrade_ack:type_name -> agent.v1.UpgradeAck
+	3,  // 9: agent.v1.ServerMessage.register_ack:type_name -> agent.v1.RegisterAck
+	15, // 10: agent.v1.ServerMessage.execute:type_name -> agent.v1.ExecuteTask
+	18, // 11: agent.v1.ServerMessage.push_file:type_name -> agent.v1.PushFileTask
+	14, // 12: agent.v1.ServerMessage.ping:type_name -> agent.v1.Ping
+	21, // 13: agent.v1.ServerMessage.pull_file:type_name -> agent.v1.PullFileTask
+	23, // 14: agent.v1.ServerMessage.plugin_task:type_name -> agent.v1.PluginTask
+	5,  // 15: agent.v1.ServerMessage.apply_config:type_name -> agent.v1.ApplyConfig
+	8,  // 16: agent.v1.ServerMessage.apply_exporter_config:type_name -> agent.v1.ApplyExporterConfig
+	10, // 17: agent.v1.ServerMessage.upgrade_task:type_name -> agent.v1.UpgradeTask
+	25, // 18: agent.v1.Register.advertise_addrs:type_name -> agent.v1.Register.AdvertiseAddrsEntry
+	12, // 19: agent.v1.RegisterAck.mesh:type_name -> agent.v1.MeshEnrollment
+	4,  // 20: agent.v1.RegisterAck.ai_config:type_name -> agent.v1.AIConfig
+	7,  // 21: agent.v1.RegisterAck.exporter_config:type_name -> agent.v1.ExporterConfig
+	4,  // 22: agent.v1.ApplyConfig.config:type_name -> agent.v1.AIConfig
+	7,  // 23: agent.v1.ApplyExporterConfig.config:type_name -> agent.v1.ExporterConfig
+	26, // 24: agent.v1.ExporterAck.advertise_addrs:type_name -> agent.v1.ExporterAck.AdvertiseAddrsEntry
+	27, // 25: agent.v1.MeshEnrollment.labels:type_name -> agent.v1.MeshEnrollment.LabelsEntry
+	16, // 26: agent.v1.ExecuteTask.command:type_name -> agent.v1.CommandSpec
+	17, // 27: agent.v1.ExecuteTask.script:type_name -> agent.v1.ScriptSpec
+	0,  // 28: agent.v1.AgentService.Stream:input_type -> agent.v1.AgentMessage
+	1,  // 29: agent.v1.AgentService.Stream:output_type -> agent.v1.ServerMessage
+	29, // [29:30] is the sub-list for method output_type
+	28, // [28:29] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_proto_agent_v1_agent_proto_init() }
@@ -2402,6 +2668,7 @@ func file_proto_agent_v1_agent_proto_init() {
 		(*AgentMessage_PluginResult)(nil),
 		(*AgentMessage_ConfigAck)(nil),
 		(*AgentMessage_ExporterAck)(nil),
+		(*AgentMessage_UpgradeAck)(nil),
 	}
 	file_proto_agent_v1_agent_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerMessage_RegisterAck)(nil),
@@ -2412,8 +2679,9 @@ func file_proto_agent_v1_agent_proto_init() {
 		(*ServerMessage_PluginTask)(nil),
 		(*ServerMessage_ApplyConfig)(nil),
 		(*ServerMessage_ApplyExporterConfig)(nil),
+		(*ServerMessage_UpgradeTask)(nil),
 	}
-	file_proto_agent_v1_agent_proto_msgTypes[13].OneofWrappers = []any{
+	file_proto_agent_v1_agent_proto_msgTypes[15].OneofWrappers = []any{
 		(*ExecuteTask_Command)(nil),
 		(*ExecuteTask_Script)(nil),
 	}
@@ -2423,7 +2691,7 @@ func file_proto_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_agent_v1_agent_proto_rawDesc), len(file_proto_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

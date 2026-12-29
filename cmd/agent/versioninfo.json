@@ -21,12 +21,12 @@
   "StringFileInfo": {
     "CompanyName": "OpsMini",
     "FileDescription": "OpsMini 运维面板",
-    "FileVersion": "1.6.2.0",
+    "FileVersion": "1.6.3.0",
     "InternalName": "opsmini.exe",
     "LegalCopyright": "Copyright (c) OpsMini",
     "OriginalFilename": "opsmini.exe",
     "ProductName": "OpsMini",
-    "ProductVersion": "1.6.2.0"
+    "ProductVersion": "1.6.3.0"
   },
   "VarFileInfo": {
     "Translation": {

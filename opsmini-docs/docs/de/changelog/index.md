@@ -2,6 +2,24 @@
 
 Änderungsaufzeichnungen der einzelnen Versionen.
 
+## v1.6.3 (2026-12-29)
+
+Dieses Release ergänzt **Ein-Klick-Upgrades aus OpsAnt**: Verwaltete OpsMini-Knoten lassen sich direkt aus der Konsole aktualisieren, ohne Befehle auf den Zielrechnern auszuführen.
+
+### Neue Funktionen
+
+- **Eigener Upgrade-Kanal**: `UpgradeTask` / `UpgradeAck` und das `upgrade_capable`-Merkmal über gRPC. Die Steuerungsebene sendet nur Paket-URL und sha256; der Knoten lädt die Binärdatei selbst per HTTP.
+- **Gestaffelte Ausführung**: Standardmäßig fünf Knoten pro Batch; der nächste Batch startet erst nach Bestätigung der Zielversion.
+- **Automatisches Rollback**: Die alte Binärdatei wird gesichert; bleibt die Registrierung im Beobachtungsfenster aus, wird das Backup wiederhergestellt.
+- **Windows-Unterstützung**: Der Windows-Dienst wird über eine SCM-Wiederherstellungsaktion neu gestartet, mit demselben Ablauf wie unter Linux.
+- **Geführtes Bootstrap**: Knoten vor v1.6.3 erhalten einmalig ein plattformseitig ausgeführtes Installationsskript.
+- **Sichtbarer Fortschritt**: Versionsmatrix, Phasen pro Knoten und Fortschrittsbalken; maßgeblich ist die beim Reconnect gemeldete Version.
+
+### Hinweise zum Upgrade
+
+- Passendes OpsAnt-v2.4.0-Image erforderlich (neue Steuerungsebene, Frontend und v1.6.3-Pakete).
+- Die Verbindung fällt kurzzeitig aus; Prometheus-`up`-Ziele erholen sich danach.
+
 ## v1.6.2 (2026-12-29)
 
 Neu: **authentifizierte Metrik-Erfassung**. Nach der Aufnahme in OpsAnt wird Basic Auth für `/metrics` pro Knoten standardmäßig aktiviert; zufällig erzeugte Zugangsdaten werden verschlüsselt übertragen, sodass Diagramme direkt nach der Aufnahme Daten zeigen.

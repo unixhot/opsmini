@@ -93,6 +93,11 @@ func main() {
 	agentMgr := agent.NewManager(hostname, version, instanceID)
 	// v1.6.1: the Agent persists AI config pushed by OpsAnt into panel settings.
 	agentMgr.SetSettings(settingSvc)
+	// v1.6.3: if this process was started by a self-upgrade, watch for a
+	// successful registration; roll back to the backup binary on timeout.
+	// The manager is started later by router.New -> agentConfigSvc.Init(), and
+	// the watchdog only reads its state, so wiring it here is safe.
+	agent.StartUpgradeWatchdog(version, agentMgr.Connected)
 
 	// 服务托管：systemd 下等价于监听 SIGTERM，Windows 下由 SCM 控制停启。
 	if err := daemon.Run(serviceName, func(ctx context.Context) error {
