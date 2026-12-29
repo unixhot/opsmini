@@ -105,6 +105,8 @@ if (-not $Binary) {
     $tmpExe = Join-Path $env:TEMP ("opsmini-" + $Version + "-windows-" + $arch + ".exe")
     Write-Host "正在下载 $BinaryUrl"
     try {
+        # OpsAnt 8011 包源使用自签证书；仅当显式指定 -BaseUrl 时跳过证书校验。
+        if ($BaseUrl) { [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true } }
         # 进度条会让 iwr 在小文件上慢一个数量级，这里关掉
         $ProgressPreference = "SilentlyContinue"
         Invoke-WebRequest -UseBasicParsing -Uri $BinaryUrl -OutFile $tmpExe -TimeoutSec 120

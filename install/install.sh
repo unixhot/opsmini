@@ -29,6 +29,7 @@ VERSION="v1.6.3"                                                    # 默认下�
 DEFAULT_URL_BASE="https://opsmini.oss-cn-beijing.aliyuncs.com"     # 阿里云 OSS 下载地址
 NO_SYSTEMD=0
 BASE_URL=""        # 安装包所在目录（如 http://opsant/uploads/agent/opsmini），设置后优先于官方 OSS
+INSECURE=0         # 1 = 跳过 TLS 证书校验（OpsAnt 8011 自签证书场景），仍需配合 sha256
 UNINSTALL=0        # 1 = 执行卸载
 PURGE=0            # 1 = 卸载时连数据一起删
 SERVER_ADDR=""     # OpsAnt「OpsMini Server」地址（host:port），非空则写入 agent 段实现接入 OpsAnt
@@ -61,6 +62,7 @@ OpsMini 安装脚本
       --purge          配合 --uninstall 使用：连数据目录一并删除（不可恢复）
       --base-url <url>           从指定目录下载二进制（如 http://<opsant>/uploads/agent/opsmini）
       --version <vX.Y.Z>         指定版本号（文件名中的版本，如 v1.7.5）
+      --insecure                 跳过 HTTPS 证书校验（自签证书的 OpsAnt 包源），仅内网/受控源使用
       --server-addr <host:port>  接入 OpsAnt 的 Server 地址（如 47.104.172.52:4507）
       --server-token <token>     接入 OpsAnt 的认证 token（与 OpsAnt 的 OPSMINI_TOKEN 一致）
   -h, --help           显示本帮助
@@ -85,6 +87,7 @@ while [ $# -gt 0 ]; do
     --purge)         PURGE=1; shift ;;
     --base-url)      BASE_URL="${2%/}"; shift 2 ;;
     --version)       VERSION="$2"; shift 2 ;;
+    --insecure)      INSECURE=1; shift ;;
     --server-addr)   SERVER_ADDR="$2"; shift 2 ;;
     --server-token)  SERVER_TOKEN="$2"; shift 2 ;;
     -h|--help)   usage; exit 0 ;;
@@ -165,9 +168,24 @@ prepare_binary() {
   if [ -n "$url" ]; then
     info "从 ${url} 下载..."
     local dl="${tmpdir}/download"
-    if ! curl -fsSL --connect-timeout 15 -o "$dl" "$url"; then
+    # OpsAnt 8011 包源使用自签证书：由 --insecure 显式开启跳过校验。
+    local curl_insecure=""
+    [ "$INSECURE" -eq 1 ] && curl_insecure="-k"
+    if ! curl -fsSL $curl_insecure --connect-timeout 15 -o "$dl" "$url"; then
       error "下载失败: ${url}"
       exit 1
+    fi
+    # 包源若提供同名 .sha256，则强制校验摘要（官网 OSS 无此文件时跳过）。
+    local sumfile="${tmpdir}/download.sha256"
+    if curl -fsSL $curl_insecure --connect-timeout 10 -o "$sumfile" "${url}.sha256" 2>/dev/null; then
+      local want got
+      want="$(awk '{print $1}' "$sumfile" | head -1)"
+      got="$(sha256sum "$dl" | awk '{print $1}')"
+      if [ -n "$want" ] && [ "$(echo "$want" | tr 'A-Z' 'a-z')" != "$(echo "$got" | tr 'A-Z' 'a-z')" ]; then
+        error "安装包 sha256 校验失败：期望 ${want}，实际 ${got}"
+        exit 1
+      fi
+      info "sha256 校验通过: ${got:0:12}"
     fi
     case "$(basename "$url")" in
       *.tar.gz|*.tgz)
@@ -354,6 +372,9 @@ main() {
     fi
 
     # 停服 → 替换二进制 → 启服（不重置密码、不覆盖 config.yaml）
+    # 任何失败路径（下载失败 / 摘要不符 / 脚本被中断）都必须把原服务拉起来，
+    # 否则一次失败的升级会让节点永久离线。成功后清除 trap。
+    trap 'systemctl start opsmini >/dev/null 2>&1 || true' EXIT
     systemctl stop opsmini >/dev/null 2>&1 || true
     prepare_binary
 
@@ -362,6 +383,9 @@ main() {
     else
       warn "未注册 systemd，请手动重启：${INSTALL_DIR}/opsmini -config ${INSTALL_DIR}/config.yaml"
     fi
+
+    # 服务已重启成功，失败恢复的兜底不再需要
+    trap - EXIT
 
     # 等待启动并探测
     sleep 2
